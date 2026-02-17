@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -19,26 +20,66 @@ class HomeScreen extends StatelessWidget {
               .get(),
           builder: (context, snapshot) {
             if (snapshot.hasData && snapshot.data!.exists) {
-              // Access the data using the keys you saved in Onboarding
               var data = snapshot.data!.data() as Map<String, dynamic>;
               return Text("Hello, ${data['first_name']}");
             }
-            return const Text("Hello..."); // Fallback while loading
+            return const Text("Hello...");
           },
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () => AuthService().signOut(),
+      ),
+      endDrawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.person),
+                title: const Text('Guest Management'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push('/home/guests');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.event),
+                title: const Text('Activity'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push('/home/activity');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings),
+                title: const Text('Device Settings'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push('/home/settings');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_circle),
+                title: const Text('Profile'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push('/home/profile');
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: const Text('Logout'),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  AuthService().signOut();
+                },
+              ),
+            ],
           ),
-        ],
+        ),
       ),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Text("Welcome to Ntry!"),
-            // Example of using other fields:
             FutureBuilder<DocumentSnapshot>(
               future: FirebaseFirestore.instance
                   .collection('users')
