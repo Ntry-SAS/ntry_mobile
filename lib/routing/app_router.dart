@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
-import 'package:ntry_mobile/screens/activity_screen.dart';
-import 'package:ntry_mobile/screens/device_settings_screen.dart';
-import 'package:ntry_mobile/screens/guest_management_screen.dart';
-import 'package:ntry_mobile/screens/home_screen.dart';
-import 'package:ntry_mobile/screens/login_screen.dart';
-import 'package:ntry_mobile/screens/onboarding_screen.dart';
-import 'package:ntry_mobile/screens/profile_screen.dart';
+import 'package:ntry_mobile/screens/resident/activity_screen.dart';
+import 'package:ntry_mobile/screens/resident/device_settings_screen.dart';
+import 'package:ntry_mobile/screens/resident/guest_management_screen.dart';
+import 'package:ntry_mobile/screens/resident/home_screen.dart';
+import 'package:ntry_mobile/screens/resident/login_screen.dart';
+import 'package:ntry_mobile/screens/resident/onboarding_screen.dart';
+import 'package:ntry_mobile/screens/resident/profile_screen.dart';
 
 GoRouter buildRouter(AuthService authService) {
   return GoRouter(
