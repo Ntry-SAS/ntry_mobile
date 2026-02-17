@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
-/// Top-level instance initialised once in main.dart.
+/// Top-level instance initialized once in main.dart.
 late final AuthService authServiceInstance;
 
 class AuthService extends ChangeNotifier {

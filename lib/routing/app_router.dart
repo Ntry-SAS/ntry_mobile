@@ -1,0 +1,52 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/screens/home_screen.dart';
+import 'package:ntry_mobile/screens/login_screen.dart';
+import 'package:ntry_mobile/screens/onboarding_screen.dart';
+
+GoRouter buildRouter(AuthService authService) {
+  return GoRouter(
+    refreshListenable: authService,
+    initialLocation: '/login',
+    redirect: (BuildContext context, GoRouterState state) {
+      // Wait for the auth service to finish its first check.
+      if (!authService.isInitialized) return null;
+
+      final loggedIn = authService.isLoggedIn;
+      final hasProfile = authService.hasProfile;
+      final location = state.matchedLocation;
+
+      // Not authenticated → force login.
+      if (!loggedIn) {
+        return location == '/login' ? null : '/login';
+      }
+
+      // Authenticated but no profile → force onboarding.
+      if (!hasProfile) {
+        return location == '/onboarding' ? null : '/onboarding';
+      }
+
+      // Authenticated with profile → go home (unless already there).
+      if (location == '/login' || location == '/onboarding') {
+        return '/home';
+      }
+
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const HomeScreen(),
+      ),
+    ],
+  );
+}

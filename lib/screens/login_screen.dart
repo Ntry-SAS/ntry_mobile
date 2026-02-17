@@ -12,7 +12,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
-  final _authService = AuthService();
+  final _authService = authServiceInstance;
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -21,7 +21,6 @@ class _LoginScreenState extends State<LoginScreen>
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
-  int _roleIndex = 0; // 0 = Resident, 1 = Admin
 
   late AnimationController _animController;
   late Animation<Alignment> _slideAnimation;
@@ -229,8 +228,6 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
-                          _buildRoleSelector(colors),
                         ],
                       )
                     : const SizedBox.shrink(),
@@ -357,68 +354,6 @@ class _LoginScreenState extends State<LoginScreen>
             ],
           );
         },
-      ),
-    );
-  }
-
-  // ── Role Selector Widget ───────────────────────────────────────────
-  Widget _buildRoleSelector(ColorScheme colors) {
-    return Container(
-      height: 44,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outline),
-      ),
-      child: Row(
-        children: [
-          _roleOption(colors, 'Resident', 0),
-          _roleOption(colors, 'Admin', 1),
-        ],
-      ),
-    );
-  }
-
-  Widget _roleOption(ColorScheme colors, String label, int index) {
-    final bool isSelected = _roleIndex == index;
-
-    final Color contentColor = isSelected
-        ? colors.onPrimary
-        : colors.onSurfaceVariant;
-
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() => _roleIndex = index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          decoration: BoxDecoration(
-            color: isSelected ? colors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(11),
-          ),
-
-          child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  index == 0 ? Icons.person_outline : Icons.shield_outlined,
-                  size: 18,
-                  color: contentColor,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  label,
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: contentColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
