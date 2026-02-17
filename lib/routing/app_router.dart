@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/screens/activity_screen.dart';
+import 'package:ntry_mobile/screens/device_settings_screen.dart';
+import 'package:ntry_mobile/screens/guest_management_screen.dart';
 import 'package:ntry_mobile/screens/home_screen.dart';
 import 'package:ntry_mobile/screens/login_screen.dart';
 import 'package:ntry_mobile/screens/onboarding_screen.dart';
+import 'package:ntry_mobile/screens/profile_screen.dart';
 
 GoRouter buildRouter(AuthService authService) {
   return GoRouter(
@@ -46,6 +50,24 @@ GoRouter buildRouter(AuthService authService) {
       GoRoute(
         path: '/home',
         builder: (context, state) => const HomeScreen(),
+        routes: [
+          GoRoute(
+            path: 'activity',
+            builder: (context, state) => const ActivityScreen(),
+          ),
+          GoRoute(
+            path: 'guests',
+            builder: (context, state) => const GuestManagementScreen(),
+          ),
+          GoRoute(
+            path: 'settings',
+            builder: (context, state) => const DeviceSettingsScreen(),
+          ),
+          GoRoute(
+            path: 'profile',
+            builder: (context, state) => const ProfileScreen(),
+          ),
+        ],
       ),
     ],
   );
