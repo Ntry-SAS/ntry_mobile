@@ -33,13 +33,13 @@ class _LoginScreenState extends State<LoginScreen>
       vsync: this,
       duration: const Duration(milliseconds: 250),
     );
-    _slideAnimation = AlignmentTween(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-    ).animate(CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeInOut,
-    ));
+    _slideAnimation =
+        AlignmentTween(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ).animate(
+          CurvedAnimation(parent: _animController, curve: Curves.easeInOut),
+        );
   }
 
   @override
@@ -180,8 +180,9 @@ class _LoginScreenState extends State<LoginScreen>
               TextField(
                 controller: _passwordController,
                 obscureText: _obscurePassword,
-                textInputAction:
-                    _isSignUp ? TextInputAction.next : TextInputAction.done,
+                textInputAction: _isSignUp
+                    ? TextInputAction.next
+                    : TextInputAction.done,
                 onSubmitted: _isSignUp ? null : (_) => _submit(),
                 decoration: InputDecoration(
                   hintText: 'Password',
@@ -200,7 +201,7 @@ class _LoginScreenState extends State<LoginScreen>
 
               // ── Sign Up Extra Fields ───────────────────────────
               AnimatedSize(
-                duration: const Duration(milliseconds: 250),
+                duration: const Duration(milliseconds: 350),
                 curve: Curves.easeInOut,
                 alignment: Alignment.topCenter,
                 child: _isSignUp
@@ -221,9 +222,10 @@ class _LoginScreenState extends State<LoginScreen>
                                       : Icons.visibility_outlined,
                                   size: 20,
                                 ),
-                                onPressed: () => setState(() =>
-                                    _obscureConfirmPassword =
-                                        !_obscureConfirmPassword),
+                                onPressed: () => setState(
+                                  () => _obscureConfirmPassword =
+                                      !_obscureConfirmPassword,
+                                ),
                               ),
                             ),
                           ),
@@ -378,7 +380,12 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _roleOption(ColorScheme colors, String label, int index) {
-    final selected = _roleIndex == index;
+    final bool isSelected = _roleIndex == index;
+
+    final Color contentColor = isSelected
+        ? colors.onPrimary
+        : colors.onSurfaceVariant;
+
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -386,19 +393,29 @@ class _LoginScreenState extends State<LoginScreen>
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           decoration: BoxDecoration(
-            color: selected ? colors.primary : Colors.transparent,
+            color: isSelected ? colors.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
           ),
+
           child: Center(
-            child: Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: selected
-                    ? colors.onPrimary
-                    : colors.onSurface.withAlpha(150),
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  index == 0 ? Icons.person_outline : Icons.shield_outlined,
+                  size: 18,
+                  color: contentColor,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  label,
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: contentColor,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

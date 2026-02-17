@@ -1,6 +1,8 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:ntry_mobile/auth/login_screen.dart';
+import 'package:ntry_mobile/screens/login_screen.dart';
+import 'package:ntry_mobile/screens/onboarding_screen.dart';
 import 'package:ntry_mobile/screens/home_screen.dart';
 
 class AuthGate extends StatelessWidget {
@@ -8,21 +10,34 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Automatically listens for login/logout events
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+        if (!snapshot.hasData) {
+          return const LoginScreen();
         }
-        // If a user exists, show Home
-        if (snapshot.hasData) {
-          return const HomeScreen();
-        }
-        // Otherwise, show Login
-        return const LoginScreen();
+
+        // User is logged in, now check if they have a profile
+        return FutureBuilder<DocumentSnapshot>(
+          future: FirebaseFirestore.instance
+              .collection('users')
+              .doc(snapshot.data!.uid)
+              .get(),
+          builder: (context, docSnapshot) {
+            if (docSnapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            // If document doesn't exist, they haven't finished sign-up stuff
+            if (!docSnapshot.hasData || !docSnapshot.data!.exists) {
+              return const OnboardingScreen();
+            }
+
+            return const HomeScreen();
+          },
+        );
       },
     );
   }
