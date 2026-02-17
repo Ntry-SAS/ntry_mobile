@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/routing/app_router.dart';
 import 'firebase_options.dart';
+import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
@@ -26,11 +27,36 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late final GoRouter _router;
+  bool _splashVisible = true;
+  bool _splashRemoved = false;
 
   @override
   void initState() {
     super.initState();
     _router = buildRouter(authServiceInstance);
+    _waitForReady();
+  }
+
+  Future<void> _waitForReady() async {
+    final minDuration = Future.delayed(const Duration(milliseconds: 1500));
+
+    // Wait for auth to initialize (may already be done).
+    if (!authServiceInstance.isInitialized) {
+      await Future.doWhile(() async {
+        await Future.delayed(const Duration(milliseconds: 50));
+        return !authServiceInstance.isInitialized;
+      });
+    }
+
+    // Ensure the minimum splash duration has elapsed.
+    await minDuration;
+
+    if (!mounted) return;
+    // Start fade-out.
+    setState(() => _splashVisible = false);
+    // Remove from tree after the fade completes.
+    await Future.delayed(const Duration(milliseconds: 400));
+    if (mounted) setState(() => _splashRemoved = true);
   }
 
   @override
@@ -46,6 +72,22 @@ class _MyAppState extends State<MyApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       routerConfig: _router,
+      builder: (context, child) {
+        return Stack(
+          children: [
+            child!,
+            if (!_splashRemoved)
+              IgnorePointer(
+                ignoring: !_splashVisible,
+                child: AnimatedOpacity(
+                  opacity: _splashVisible ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 400),
+                  child: const SplashScreen(),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
