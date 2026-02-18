@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/screens/admin/manage_users_screen.dart';
 import 'package:ntry_mobile/screens/resident/activity_screen.dart';
+import 'package:ntry_mobile/screens/admin/admin_home_screen.dart';
 import 'package:ntry_mobile/screens/resident/device_settings_screen.dart';
 import 'package:ntry_mobile/screens/resident/guest_management_screen.dart';
 import 'package:ntry_mobile/screens/resident/home_screen.dart';
@@ -68,6 +70,24 @@ GoRouter buildRouter(AuthService authService) {
             builder: (context, state) => const ProfileScreen(),
           ),
         ],
+      ),
+      GoRoute(
+        path: '/admin-home',
+        builder: (context, state) => const AdminHomeScreen(),
+        routes: [
+          GoRoute(
+            path: 'manage-users',
+            builder: (context, state) => const ManageUsersScreen(),
+          ),
+          GoRoute(
+            path: 'access-log',
+            builder: (context, state) => const GuestManagementScreen(),
+          ),
+          GoRoute(
+            path: 'lock-management',
+            builder: (context, state) => const DeviceSettingsScreen(),
+          ),
+        ]
       ),
     ],
   );
