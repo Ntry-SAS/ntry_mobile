@@ -35,7 +35,7 @@ class HomeScreen extends StatelessWidget {
                 leading: const Icon(Icons.person),
                 title: const Text('Guest Management'),
                 onTap: () {
-                  Navigator.of(context).pop();
+                  Scaffold.of(context).closeEndDrawer();
                   context.push('/home/guests');
                 },
               ),
@@ -43,7 +43,7 @@ class HomeScreen extends StatelessWidget {
                 leading: const Icon(Icons.event),
                 title: const Text('Activity'),
                 onTap: () {
-                  Navigator.of(context).pop();
+                  Scaffold.of(context).closeEndDrawer();
                   context.push('/home/activity');
                 },
               ),
@@ -51,7 +51,7 @@ class HomeScreen extends StatelessWidget {
                 leading: const Icon(Icons.settings),
                 title: const Text('Device Settings'),
                 onTap: () {
-                  Navigator.of(context).pop();
+                  Scaffold.of(context).closeEndDrawer();
                   context.push('/home/settings');
                 },
               ),
@@ -59,7 +59,7 @@ class HomeScreen extends StatelessWidget {
                 leading: const Icon(Icons.account_circle),
                 title: const Text('Profile'),
                 onTap: () {
-                  Navigator.of(context).pop();
+                  Scaffold.of(context).closeEndDrawer();
                   context.push('/home/profile');
                 },
               ),
@@ -67,7 +67,7 @@ class HomeScreen extends StatelessWidget {
                 leading: const Icon(Icons.logout),
                 title: const Text('Logout'),
                 onTap: () {
-                  Navigator.of(context).pop();
+                  Scaffold.of(context).closeEndDrawer();
                   AuthService().signOut();
                 },
               ),
