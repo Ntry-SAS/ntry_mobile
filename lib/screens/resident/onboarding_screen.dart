@@ -110,7 +110,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 const SizedBox(height: 10),
 
                 DropdownButtonFormField<String>(
-                  value: _selectedOrganization,
+                  initialValue: _selectedOrganization,
                   decoration: const InputDecoration(
                     hintText: 'Select Organization',
                     prefixIcon: Icon(Icons.business_outlined, size: 20),

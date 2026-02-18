@@ -77,9 +77,8 @@ class AuthService extends ChangeNotifier {
       }
 
       await _googleSignIn.initialize();
-      final GoogleSignInAccount? googleUser =
+      final GoogleSignInAccount googleUser =
           await _googleSignIn.authenticate();
-      if (googleUser == null) return null;
 
       final googleAuth = googleUser.authentication;
       final credential = GoogleAuthProvider.credential(

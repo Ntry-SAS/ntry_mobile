@@ -12,6 +12,8 @@ import 'package:ntry_mobile/screens/resident/home_screen.dart';
 import 'package:ntry_mobile/screens/resident/login_screen.dart';
 import 'package:ntry_mobile/screens/resident/onboarding_screen.dart';
 import 'package:ntry_mobile/screens/resident/profile_screen.dart';
+import 'package:ntry_mobile/screens/guest/guest_code_screen.dart';
+import 'package:ntry_mobile/screens/guest/guest_qr_screen.dart';
 
 GoRouter buildRouter(AuthService authService) {
   return GoRouter(
@@ -29,7 +31,9 @@ GoRouter buildRouter(AuthService authService) {
 
       // Not authenticated → force login.
       if (!loggedIn) {
-        return location == '/login' ? null : '/login';
+        if (location == '/login' ||
+            location.startsWith('/guest')) return null;
+      return '/login';
       }
 
       // Authenticated but no profile → force onboarding.
@@ -72,6 +76,14 @@ GoRouter buildRouter(AuthService authService) {
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/guest-code',
+        builder: (context, state) => const GuestCodeScreen(),
+      ),
+      GoRoute(
+        path: '/guest-qr',
+        builder: (context, state) => const GuestQRScreen(),
       ),
       GoRoute(
         path: '/home',
