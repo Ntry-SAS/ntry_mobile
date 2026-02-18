@@ -34,42 +34,27 @@ class HomeScreen extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.person),
                 title: const Text('Guest Management'),
-                onTap: () {
-                  Scaffold.of(context).closeEndDrawer();
-                  context.push('/home/guests');
-                },
+                onTap: () => context.push('/home/guests'),
               ),
               ListTile(
                 leading: const Icon(Icons.event),
                 title: const Text('Activity'),
-                onTap: () {
-                  Scaffold.of(context).closeEndDrawer();
-                  context.push('/home/activity');
-                },
+                onTap: () => context.push('/home/activity'),
               ),
               ListTile(
                 leading: const Icon(Icons.settings),
                 title: const Text('Device Settings'),
-                onTap: () {
-                  Scaffold.of(context).closeEndDrawer();
-                  context.push('/home/settings');
-                },
+                onTap: () => context.push('/home/settings'),
               ),
               ListTile(
                 leading: const Icon(Icons.account_circle),
                 title: const Text('Profile'),
-                onTap: () {
-                  Scaffold.of(context).closeEndDrawer();
-                  context.push('/home/profile');
-                },
+                onTap: () => context.push('/home/profile'),
               ),
               ListTile(
                 leading: const Icon(Icons.logout),
                 title: const Text('Logout'),
-                onTap: () {
-                  Scaffold.of(context).closeEndDrawer();
-                  AuthService().signOut();
-                },
+                onTap: () => authServiceInstance.signOut(),
               ),
             ],
           ),
