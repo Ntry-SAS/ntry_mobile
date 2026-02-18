@@ -1,0 +1,125 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
+import 'package:google_sign_in/google_sign_in.dart';
+
+/// Top-level instance initialized once in main.dart.
+late final AuthService authServiceInstance;
+
+class AuthService extends ChangeNotifier {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+
+  User? _currentUser;
+  bool _hasProfile = false;
+  bool _isInitialized = false;
+  String? _role;
+
+  StreamSubscription<User?>? _authSub;
+
+  // ── Public getters ────────────────────────────────────────────────────
+  bool get isLoggedIn => _currentUser != null;
+  bool get hasProfile => _hasProfile;
+  bool get isInitialized => _isInitialized;
+  User? get currentUser => _currentUser;
+  String? get role => _role;
+  bool get isAdmin => _role == 'admin';
+  bool get isResident => _role == 'resident';
+
+
+  AuthService() {
+    _authSub = _auth.authStateChanges().listen(_onAuthStateChanged);
+  }
+
+  Future<void> _onAuthStateChanged(User? user) async {
+    _currentUser = user;
+    if (user != null) {
+      await _checkProfile(user.uid);
+    } else {
+      _hasProfile = false;
+      _role = null;
+    }
+    _isInitialized = true;
+    notifyListeners();
+  }
+
+  Future<void> _checkProfile(String uid) async {
+  final doc =
+      await FirebaseFirestore.instance.collection('users').doc(uid).get();
+
+  _hasProfile = doc.exists;
+
+  if (doc.exists) {
+    final data = doc.data() as Map<String, dynamic>;
+    _role = data['role'];
+  } else {
+    _role = null;
+  }
+}
+
+
+  /// Call after onboarding saves a Firestore profile so the router re-evaluates.
+  Future<void> refreshProfile() async {
+    if (_currentUser == null) return;
+    await _checkProfile(_currentUser!.uid);
+    notifyListeners();
+  }
+
+  // ── Auth methods ──────────────────────────────────────────────────────
+  Future<User?> signInWithGoogle() async {
+    try {
+      if (kIsWeb) {
+        final userCredential =
+            await _auth.signInWithPopup(GoogleAuthProvider());
+        return userCredential.user;
+      }
+
+      await _googleSignIn.initialize();
+      final GoogleSignInAccount? googleUser =
+          await _googleSignIn.authenticate();
+      if (googleUser == null) return null;
+
+      final googleAuth = googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        idToken: googleAuth.idToken,
+      );
+
+      final userCredential = await _auth.signInWithCredential(credential);
+      return userCredential.user;
+    } catch (e) {
+      print("Google Sign-In Error: $e");
+      return null;
+    }
+  }
+
+  Future<User?> signInWithEmail(String email, String password) async {
+    final userCredential = await _auth.signInWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    return userCredential.user;
+  }
+
+  Future<User?> signUpWithEmail(String email, String password) async {
+    final userCredential = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    return userCredential.user;
+  }
+
+  Future<void> signOut() async {
+    if (!kIsWeb) {
+      await _googleSignIn.signOut();
+    }
+    await _auth.signOut();
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
+  }
+}
