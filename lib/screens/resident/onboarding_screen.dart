@@ -138,7 +138,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     setState(() {
                       _ownDevice = value ?? false;
                       _roleIndex = 0;
-                      _selectedOrganization = "Individual";
+                      _selectedOrganization = _ownDevice ? "Individual" : null;
                     });
                   },
                   title: Text(
