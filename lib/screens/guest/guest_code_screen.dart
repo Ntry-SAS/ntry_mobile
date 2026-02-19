@@ -16,6 +16,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
   bool _isError = false;
 
+  // TODO: Replace with backend validation before production.
   static const _validCode = '123456';
 
   @override
@@ -31,19 +32,27 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
         return KeyEventResult.ignored;
       };
     }
+
   }
 
   @override
   void dispose() {
-    for (final c in _controllers) c.dispose();
-    for (final f in _focusNodes) f.dispose();
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    for (final f in _focusNodes) {
+      f.dispose();
+    }
     super.dispose();
   }
 
   void _onDigitEntered(int index, String value) {
-    if (value.length == 1 && index < 5) {
+    if (value.isEmpty) return;
+    if (index < 5) {
       _focusNodes[index + 1].requestFocus();
     }
+    // Clear error once the user starts re-entering digits.
+    if (_isError) setState(() => _isError = false);
     _checkComplete();
   }
 
@@ -61,12 +70,13 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
 
   void _submit(String code) {
     if (code == _validCode) {
-      setState(() => _isError = false);
       context.push('/guest-qr');
     } else {
       setState(() => _isError = true);
       HapticFeedback.mediumImpact();
-      for (final c in _controllers) c.clear();
+      for (final c in _controllers) {
+        c.clear();
+      }
       _focusNodes[0].requestFocus();
     }
   }
@@ -101,7 +111,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Enter your 6-digit access code',
+              'Enter the 6-digit code from your host',
               style: GoogleFonts.inter(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
@@ -122,7 +132,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
                   'Invalid code. Please try again.',
                   style: GoogleFonts.inter(
                     fontSize: 13,
-                    color: Colors.redAccent,
+                    color: colors.error,
                   ),
                 ),
               ),
@@ -140,6 +150,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
       child: TextField(
         controller: _controllers[index],
         focusNode: _focusNodes[index],
+        autofocus: index == 0,
         textAlign: TextAlign.center,
         keyboardType: TextInputType.number,
         maxLength: 1,
@@ -155,15 +166,20 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
           fillColor: colors.surfaceContainerHighest,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: colors.outline),
+            borderSide: BorderSide(
+              color: _isError ? colors.error : colors.outline,
+            ),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(
+              color: _isError ? colors.error : colors.outline,
+              width: _isError ? 2 : 1,
+            ),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: BorderSide(color: colors.primary, width: 2),
-          ),
-          errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Colors.redAccent, width: 2),
           ),
         ),
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
