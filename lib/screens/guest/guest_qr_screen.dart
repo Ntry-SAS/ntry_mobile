@@ -3,17 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:ntry_mobile/theme/app_colors.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class GuestQRScreen extends StatefulWidget {
-  const GuestQRScreen({super.key});
+  final String code;
+
+  const GuestQRScreen({super.key, required this.code});
 
   @override
   State<GuestQRScreen> createState() => _GuestQRScreenState();
 }
 
 class _GuestQRScreenState extends State<GuestQRScreen> {
-  // QR sessions are valid for 1 hour.
   static const _totalSeconds = 7;
 
   int _remainingSeconds = _totalSeconds;
@@ -59,15 +60,12 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
       backgroundColor: colors.surface,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
               const SizedBox(height: 32),
-
-              // ── Timer ──────────────────────────────────────────────
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
                   border: Border.all(color: colors.outline),
                   borderRadius: BorderRadius.circular(12),
@@ -85,7 +83,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                     Text(
                       _isExpired ? 'Code Expired' : 'Time Remaining',
                       style: GoogleFonts.inter(
-                        fontSize: 12,
+                        fontSize: 16,
                         fontWeight: FontWeight.w500,
                         color: colors.onSurface,
                         letterSpacing: -0.2,
@@ -105,18 +103,13 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                 ),
               ),
               const SizedBox(height: 48),
-
-              // ── QR Code ────────────────────────────────────────────
               Expanded(
                 child: Center(
-                  child: _isExpired
-                      ? _buildExpiredState(colors)
-                      : _buildQRContainer(colors),
+                  child:
+                      _isExpired ? _buildExpired(colors) : _buildQR(colors),
                 ),
               ),
               const SizedBox(height: 32),
-
-              // ── Instructions / Expired CTA ─────────────────────────
               if (!_isExpired) ...[
                 Text(
                   'Scan to Enter',
@@ -132,9 +125,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   'Hold steady in front of the door scanner',
                   style: GoogleFonts.inter(
                     fontSize: 14,
-                    fontWeight: FontWeight.w400,
                     color: colors.onSurfaceVariant,
-                    letterSpacing: -0.2,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -156,16 +147,16 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 24),
               ],
-              const SizedBox(height: 24),
-
-              // ── Exit / Get New Code Button ─────────────────────────
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _isExpired ? colors.primary : colors.outline,
-                    foregroundColor: _isExpired ? colors.onPrimary : colors.onSurface,
+                    backgroundColor:
+                        _isExpired ? colors.primary : colors.outline,
+                    foregroundColor:
+                        _isExpired ? colors.onPrimary : colors.onSurface,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
@@ -174,11 +165,9 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   ),
                   onPressed: () => context.go('/guest-code'),
                   child: Text(
-                    _isExpired ? 'Get a New Code' : 'Exit',
                     style: GoogleFonts.inter(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      letterSpacing: -0.3,
                     ),
                   ),
                 ),
@@ -192,6 +181,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
   }
 
   Widget _buildQRContainer(ColorScheme colors) {
+  Widget _buildQR(ColorScheme colors) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -199,48 +189,10 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.outline, width: 2),
       ),
-      child: CustomPaint(
-        size: const Size(220, 220),
-        painter: _QRCodePainter(),
-      ),
-    );
-  }
-
-  Widget _buildExpiredState(ColorScheme colors) {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outline),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.lock_clock, size: 64, color: colors.error),
-          const SizedBox(height: 16),
-          Text(
             'Access Expired',
-            style: GoogleFonts.inter(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: colors.onSurface,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Your guest session has timed out.\nRequest a new code from your host.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              fontWeight: FontWeight.w400,
-              color: colors.onSurfaceVariant,
-              letterSpacing: -0.2,
-              height: 1.5,
-            ),
-          ),
-        ],
+      child: QrImageView(
+        data: widget.code,
+        size: 220,
       ),
     );
   }
@@ -264,7 +216,6 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
             text,
             style: GoogleFonts.inter(
               fontSize: 14,
-              fontWeight: FontWeight.w400,
               color: colors.onSurface,
               letterSpacing: -0.2,
             ),
@@ -273,49 +224,33 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
       ],
     );
   }
-}
 
-// ── QR Code Placeholder Painter ────────────────────────────────────────
-// Renders a static finder-pattern-only visual until real QR generation
-// is integrated via a backend-generated token.
-class _QRCodePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = AppColors.black
-      ..style = PaintingStyle.fill;
-
-    final moduleSize = size.width / 21;
-    final modules = List.generate(21, (_) => List.filled(21, false));
-
-    // Draw the three finder patterns (top-left, top-right, bottom-left).
-    for (int i = 0; i < 7; i++) {
-      for (int j = 0; j < 7; j++) {
-        if ((i < 2 || i > 4) && (j < 2 || j > 4)) {
-          modules[i][j] = true;
-          modules[i][20 - j] = true;
-          modules[20 - i][j] = true;
-        }
-      }
-    }
-
-    for (int i = 0; i < 21; i++) {
-      for (int j = 0; j < 21; j++) {
-        if (modules[i][j]) {
-          canvas.drawRect(
-            Rect.fromLTWH(
-              i * moduleSize,
-              j * moduleSize,
-              moduleSize,
-              moduleSize,
-            ),
-            paint,
-          );
-        }
-      }
-    }
+  Widget _buildExpired(ColorScheme colors) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.lock_clock, size: 64, color: colors.error),
+        const SizedBox(height: 16),
+        Text(
+          'Access Expired',
+          style: GoogleFonts.inter(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: colors.onSurface,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Request a new code from your host.',
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(
+            fontSize: 14,
+            color: colors.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
   }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

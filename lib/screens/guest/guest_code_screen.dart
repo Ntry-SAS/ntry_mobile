@@ -144,9 +144,17 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
   }
 
   Widget _buildBox(int index, ColorScheme colors) {
+    final radius = BorderRadius.circular(12);
+    final defaultBorder = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(
+        color: _isError ? colors.error : colors.outline,
+        width: _isError ? 2 : 1,
+      ),
+    );
+
     return SizedBox(
       width: 48,
-      height: 56,
       child: TextField(
         controller: _controllers[index],
         focusNode: _focusNodes[index],
@@ -155,31 +163,22 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
         keyboardType: TextInputType.number,
         maxLength: 1,
         obscureText: true,
+        cursorColor: _isError ? colors.error : colors.primary,
         style: GoogleFonts.inter(
           fontSize: 22,
           fontWeight: FontWeight.w600,
-          color: colors.primary,
+          color: _isError ? colors.error : colors.primary,
         ),
         decoration: InputDecoration(
           counterText: '',
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
           filled: true,
           fillColor: colors.surfaceContainerHighest,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(
-              color: _isError ? colors.error : colors.outline,
-            ),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(
-              color: _isError ? colors.error : colors.outline,
-              width: _isError ? 2 : 1,
-            ),
-          ),
+          border: defaultBorder,
+          enabledBorder: defaultBorder,
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: colors.primary, width: 2),
+            borderRadius: radius,
+            borderSide: BorderSide(color: _isError ? colors.error : colors.primary, width: 2),
           ),
         ),
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
