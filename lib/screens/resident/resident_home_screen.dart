@@ -68,13 +68,16 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
                     onTap: () => _navigate('/home/settings'),
                   ),
                   ListTile(
-                    leading: Icon(Icons.account_circle_outlined, color: Theme.of(context).colorScheme.primaryContainer,),
+                    leading: const Icon(Icons.account_circle_outlined),
                     title: const Text('Profile'),
                     onTap: () => _navigate('/profile'),
                   ),
                   const Spacer(),
                   ListTile(
-                    leading: const Icon(Icons.logout),
+                    leading: Icon(
+                      Icons.logout,
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                    ),
                     title: Text(
                       'Logout',
                       style: TextStyle(

@@ -55,6 +55,8 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final qrSize = (screenHeight * 0.28).clamp(140.0, 240.0);
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -63,7 +65,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
@@ -92,7 +94,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Text(
                 _isExpired ? '0:00:00' : _formatTime(_remainingSeconds),
                 style: GoogleFonts.inter(
@@ -102,35 +104,36 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 48),
+              const SizedBox(height: 24),
               Expanded(
                 child: Center(
-                  child:
-                      _isExpired ? _buildExpired(colors) : _buildQR(colors),
+                  child: _isExpired
+                      ? _buildExpired(colors)
+                      : _buildQR(colors, qrSize),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 16),
               if (!_isExpired) ...[
                 Text(
                   'Scan to Enter',
                   style: GoogleFonts.inter(
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: colors.onSurface,
                     letterSpacing: -0.3,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
                   'Hold steady in front of the door scanner',
                   style: GoogleFonts.inter(
-                    fontSize: 14,
+                    fontSize: 13,
                     color: colors.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: colors.surface,
                     border: Border.all(color: colors.outline),
@@ -140,14 +143,14 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildInstructionItem('1', 'Approach the door camera', colors),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       _buildInstructionItem('2', 'Hold phone screen toward scanner', colors),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       _buildInstructionItem('3', 'Wait for unlock confirmation', colors),
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
               ],
               SizedBox(
                 width: double.infinity,
@@ -165,6 +168,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   ),
                   onPressed: () => context.go('/guest-code'),
                   child: Text(
+                    _isExpired ? 'Use a New Code' : 'Exit',
                     style: GoogleFonts.inter(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -172,7 +176,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
             ],
           ),
         ),
@@ -180,19 +184,17 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
     );
   }
 
-  Widget _buildQRContainer(ColorScheme colors) {
-  Widget _buildQR(ColorScheme colors) {
+  Widget _buildQR(ColorScheme colors, double qrSize) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white, // literal white needed for QR contrast
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.outline, width: 2),
       ),
-            'Access Expired',
       child: QrImageView(
         data: widget.code,
-        size: 220,
+        size: qrSize,
       ),
     );
   }
