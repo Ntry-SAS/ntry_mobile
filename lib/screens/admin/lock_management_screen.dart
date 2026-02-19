@@ -7,7 +7,7 @@ class LockManagementScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Lock Managament'),
+        title: const Text('Lock Management'),
       ),
     );
   }

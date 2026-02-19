@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:go_router/go_router.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -273,6 +274,20 @@ class _LoginScreenState extends State<LoginScreen>
                   onPressed: _isLoading ? null : _googleSignIn,
                   icon: const Icon(Icons.g_mobiledata, size: 24),
                   label: const Text('Continue with Google'),
+                ),
+              ),
+
+              // ── Guest Access ───────────────────────────────────
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () => context.push('/guest-code'),
+                child: Text(
+                  'Continue as Guest',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: colors.onSurface.withAlpha(100),
+                  ),
                 ),
               ),
             ],

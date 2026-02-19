@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 
@@ -22,31 +21,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _ownDevice = false;
   final _formKey = GlobalKey<FormState>();
 
+  @override
+  void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    super.dispose();
+  }
+
   Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
-    final router = GoRouter.of(context);
     final messenger = ScaffoldMessenger.of(context);
     try {
       final user = FirebaseAuth.instance.currentUser;
-      await FirebaseFirestore.instance.collection('users').doc(user?.uid).set({
+      if (user == null) throw Exception('No authenticated user');
+
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
         'first_name': _firstNameController.text.trim(),
         'last_name': _lastNameController.text.trim(),
-        'email': user?.email,
+        'email': user.email,
         'createdAt': FieldValue.serverTimestamp(),
         'hasCompletedOnboarding': true,
         'role': _roleIndex == 0 ? 'resident' : 'admin',
-        'organization': _selectedOrganization,
+        'organization': _ownDevice ? 'Individual' : _selectedOrganization,
       });
+
+      // Refresh the auth service — the router will automatically redirect
+      // to the correct home screen based on the user's role.
       await authServiceInstance.refreshProfile();
-      if (mounted) router.go('/home');
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text("Error saving profile: $e")),
-      );
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Error saving profile. Please try again.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -63,7 +72,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                "Complete Your Profile",
+                'Complete Your Profile',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 20),
@@ -71,23 +80,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 children: [
                   Expanded(
                     child: TextFormField(
+                      controller: _firstNameController,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(hintText: 'First Name'),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
                           ? 'First name is required'
                           : null,
-                      controller: _firstNameController,
-                      decoration: const InputDecoration(hintText: 'First Name'),
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: TextFormField(
+                      controller: _lastNameController,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(hintText: 'Last Name'),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
                           ? 'Last name is required'
                           : null,
-                      controller: _lastNameController,
-                      decoration: const InputDecoration(hintText: 'Last Name'),
                     ),
                   ),
                 ],
@@ -99,7 +110,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8.0),
                     child: Text(
-                      "You will need to be approved to be registered as an admin.",
+                      'You will need to be approved to be registered as an admin.',
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         fontStyle: FontStyle.italic,
@@ -108,9 +119,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                 const SizedBox(height: 10),
-
                 DropdownButtonFormField<String>(
-                  value: _selectedOrganization,
+                  initialValue: _selectedOrganization,
                   decoration: const InputDecoration(
                     hintText: 'Select Organization',
                     prefixIcon: Icon(Icons.business_outlined, size: 20),
@@ -122,13 +132,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     );
                   }).toList(),
                   onChanged: (String? newValue) {
-                    setState(() {
-                      _selectedOrganization = newValue;
-                    });
+                    setState(() => _selectedOrganization = newValue);
                   },
-                  // Simple validation to make sure they pick one
                   validator: (value) =>
-                      _ownDevice ? null : value == null ? 'Please select an organization' : null,
+                      _ownDevice ? null : value == null
+                          ? 'Please select an organization'
+                          : null,
                 ),
               ],
               if (_roleIndex == 0)
@@ -138,26 +147,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     setState(() {
                       _ownDevice = value ?? false;
                       _roleIndex = 0;
-                      _selectedOrganization = "Individual";
+                      _selectedOrganization = null;
                     });
                   },
                   title: Text(
-                    "I have my own personal Ntry device",
+                    'I have my own personal Ntry device',
                     style: GoogleFonts.inter(fontSize: 14),
                   ),
-                  controlAffinity: ListTileControlAffinity
-                      .leading, // Moves checkbox to the left
-                  contentPadding: EdgeInsets
-                      .zero, // Removes default padding to align with textfields
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
                   activeColor: Theme.of(context).colorScheme.primary,
                 ),
-
               const SizedBox(height: 40),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _saveProfile,
-                child: _isLoading
-                    ? const CircularProgressIndicator()
-                    : const Text("Finish"),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _saveProfile,
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Finish'),
+                ),
               ),
             ],
           ),
@@ -186,10 +199,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _roleOption(ColorScheme colors, String label, int index) {
     final bool isSelected = _roleIndex == index;
-
-    final Color contentColor = isSelected
-        ? colors.onPrimary
-        : colors.onSurfaceVariant;
+    final Color contentColor =
+        isSelected ? colors.onPrimary : colors.onSurfaceVariant;
 
     return Expanded(
       child: GestureDetector(
@@ -201,7 +212,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             color: isSelected ? colors.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
           ),
-
           child: Center(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
