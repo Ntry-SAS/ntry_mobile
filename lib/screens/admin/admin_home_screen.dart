@@ -5,147 +5,135 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 
-class AdminHomeScreen extends StatelessWidget {
+class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  State<AdminHomeScreen> createState() => _AdminHomeScreenState();
+}
+
+class _AdminHomeScreenState extends State<AdminHomeScreen> {
+  late final Future<Map<String, dynamic>?> _userFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _userFuture = _fetchUser();
+  }
+
+  Future<Map<String, dynamic>?> _fetchUser() async {
     final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.uid)
+        .get();
+    if (!doc.exists) return null;
+    return doc.data() as Map<String, dynamic>;
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: FutureBuilder<DocumentSnapshot>(
-          future: FirebaseFirestore.instance
-              .collection('users')
-              .doc(user?.uid)
-              .get(),
-          builder: (context, snapshot) {
-            if (snapshot.hasData && snapshot.data!.exists) {
-              var data = snapshot.data!.data() as Map<String, dynamic>;
-              return Text("Hello, ${data['first_name']}");
-            }
-            return const Text("Hello...");
-          },
-        ),
-      ),
-      endDrawer: Drawer(
-        child: SafeArea(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.person),
-                title: const Text('Manage Users'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push('/admin-home/manage-users');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.event),
-                title: const Text('Access Log'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push('/admin-home/access-log');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.settings),
-                title: const Text('Lock Managament'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push('/admin-home/lock-management');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.account_circle),
-                title: const Text('Profile'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push('/home/profile');
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: const Text('Logout'),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  AuthService().signOut();
-                },
-              ),
-            ],
+  void _navigate(String route) {
+    Navigator.of(context).pop(); // Close drawer first
+    context.push(route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _userFuture,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        final firstName = data?['first_name'] as String? ?? '';
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(firstName.isEmpty ? 'Hello...' : 'Hello, $firstName'),
           ),
-        ),
-      ),
-      
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 32),
-
-            Text(
-              'Admin Dashboard',
-              style: GoogleFonts.inter(
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
+          endDrawer: Drawer(
+            child: SafeArea(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.group_outlined),
+                    title: const Text('Manage Users'),
+                    onTap: () => _navigate('/admin-home/manage-users'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: const Text('Access Log'),
+                    onTap: () => _navigate('/admin-home/access-log'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.lock_outline),
+                    title: const Text('Lock Management'),
+                    onTap: () => _navigate('/admin-home/lock-management'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.account_circle_outlined),
+                    title: const Text('Profile'),
+                    onTap: () => _navigate('/profile'),
+                  ),
+                  const Spacer(),
+                  ListTile(
+                    leading: Icon(
+                      Icons.logout,
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                    ),
+                    title: Text(
+                      'Logout',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.primaryContainer,
+                      ),
+                    ),
+                    onTap: () => authServiceInstance.signOut(),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-
-            FutureBuilder<DocumentSnapshot>(
-              future: FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(user?.uid)
-                  .get(),
-              builder: (context, snapshot) {
-                if (snapshot.hasData && snapshot.data!.exists) {
-                  var data = snapshot.data!.data() as Map<String, dynamic>;
-                  return Text(
-                    "Role: ${data['role']}",
-                    style: GoogleFonts.inter(
+          ),
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 32),
+                Text(
+                  'Admin Dashboard',
+                  style: GoogleFonts.inter(
                     fontSize: 24,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.5,
                   ),
-                  );
-                }
-                return const SizedBox();
-              },
+                ),
+                const SizedBox(height: 40),
+                _dashboardCard(
+                  context,
+                  title: 'Manage Users',
+                  icon: Icons.group_outlined,
+                  route: '/admin-home/manage-users',
+                ),
+                const SizedBox(height: 16),
+                _dashboardCard(
+                  context,
+                  title: 'Lock Management',
+                  icon: Icons.lock_outline,
+                  route: '/admin-home/lock-management',
+                ),
+                const SizedBox(height: 16),
+                _dashboardCard(
+                  context,
+                  title: 'Access Log',
+                  icon: Icons.history,
+                  route: '/admin-home/access-log',
+                ),
+              ],
             ),
-
-            const SizedBox(height: 40),
-
-            _dashboardCard(
-              context,
-              title: "Manage Users",
-              icon: Icons.group,
-              route: '/admin-home/manage-users',
-            ),
-            const SizedBox(height: 16),
-
-            _dashboardCard(
-              context,
-              title: "Lock Management",
-              icon: Icons.lock_outline,
-              route: '/admin-home/lock-management',
-            ),
-            const SizedBox(height: 16),
-
-            _dashboardCard(
-              context,
-              title: "Access Log",
-              icon: Icons.history,
-              route: '/admin-home/access-log',
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
-  // ───────── Dashboard Card Helper ─────────
   Widget _dashboardCard(
     BuildContext context, {
     required String title,

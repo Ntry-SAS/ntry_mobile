@@ -7,13 +7,19 @@ import 'package:ntry_mobile/routing/app_router.dart';
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
+import 'theme/theme_notifier.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
 
   authServiceInstance = AuthService();
+  themeNotifierInstance = ThemeNotifier();
 
   runApp(const MyApp());
 }
@@ -67,10 +73,14 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
+    return ListenableBuilder(
+      listenable: themeNotifierInstance,
+      builder: (context, _) => MaterialApp.router(
       title: 'Ntry',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: themeNotifierInstance.mode,
       routerConfig: _router,
       builder: (context, child) {
         return Stack(
@@ -88,6 +98,7 @@ class _MyAppState extends State<MyApp> {
           ],
         );
       },
+    ),
     );
   }
 }

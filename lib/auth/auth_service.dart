@@ -88,7 +88,7 @@ class AuthService extends ChangeNotifier {
       final userCredential = await _auth.signInWithCredential(credential);
       return userCredential.user;
     } catch (e) {
-      print("Google Sign-In Error: $e");
+      // Caller receives null and should surface an error to the user.
       return null;
     }
   }
