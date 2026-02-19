@@ -15,6 +15,7 @@ class AuthService extends ChangeNotifier {
   User? _currentUser;
   bool _hasProfile = false;
   bool _isInitialized = false;
+  String? _role;
 
   StreamSubscription<User?>? _authSub;
 
@@ -23,6 +24,10 @@ class AuthService extends ChangeNotifier {
   bool get hasProfile => _hasProfile;
   bool get isInitialized => _isInitialized;
   User? get currentUser => _currentUser;
+  String? get role => _role;
+  bool get isAdmin => _role == 'admin';
+  bool get isResident => _role == 'resident';
+
 
   AuthService() {
     _authSub = _auth.authStateChanges().listen(_onAuthStateChanged);
@@ -34,16 +39,26 @@ class AuthService extends ChangeNotifier {
       await _checkProfile(user.uid);
     } else {
       _hasProfile = false;
+      _role = null;
     }
     _isInitialized = true;
     notifyListeners();
   }
 
   Future<void> _checkProfile(String uid) async {
-    final doc =
-        await FirebaseFirestore.instance.collection('users').doc(uid).get();
-    _hasProfile = doc.exists;
+  final doc =
+      await FirebaseFirestore.instance.collection('users').doc(uid).get();
+
+  _hasProfile = doc.exists;
+
+  if (doc.exists) {
+    final data = doc.data() as Map<String, dynamic>;
+    _role = data['role'];
+  } else {
+    _role = null;
   }
+}
+
 
   /// Call after onboarding saves a Firestore profile so the router re-evaluates.
   Future<void> refreshProfile() async {
@@ -62,9 +77,8 @@ class AuthService extends ChangeNotifier {
       }
 
       await _googleSignIn.initialize();
-      final GoogleSignInAccount? googleUser =
+      final GoogleSignInAccount googleUser =
           await _googleSignIn.authenticate();
-      if (googleUser == null) return null;
 
       final googleAuth = googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
