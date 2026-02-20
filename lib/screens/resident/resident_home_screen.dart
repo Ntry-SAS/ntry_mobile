@@ -22,6 +22,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   late final Future<Map<String, dynamic>?> _lockFuture;
   bool _isUnlocked = false;
   bool _isLoading = false;
+  String? _currentLockId;
 
   @override
   void initState() {
@@ -44,6 +45,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     final userData = await _userFuture;
     final lockId = userData?['lock_id'] as String?;
     if (lockId == null) return null;
+    _currentLockId = lockId;
     final doc = await FirebaseFirestore.instance
         .collection('locks')
         .doc(lockId)
@@ -57,21 +59,34 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   }
 
   void unlockDoor() async {
-    setState(() {
-      _isLoading = true;
-    });
-    await Future.delayed(const Duration(seconds: 2));
-    setState(() {
-      _isUnlocked = true;
-      _isLoading = false;
-    });
-    Future.delayed(const Duration(seconds: 5), () {
+    if (_currentLockId == null) return;
+    setState(() => _isLoading = true);
+    try {
+      await FirebaseFirestore.instance
+          .collection('locks')
+          .doc(_currentLockId)
+          .set({
+            'unlocked': true,
+            'timestamp': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+      setState(() {
+        _isUnlocked = true;
+        _isLoading = false;
+      });
+      Future.delayed(const Duration(seconds: 5), () {
+        if (mounted) setState(() => _isUnlocked = false);
+        FirebaseFirestore.instance.collection('locks').doc(_currentLockId).set({
+          'unlocked': false,
+        }, SetOptions(merge: true));
+      });
+    } catch (_) {
       if (mounted) {
-        setState(() {
-          _isUnlocked = false;
-        });
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to unlock. Please try again.')),
+        );
       }
-    });
+    }
   }
 
   @override
@@ -100,7 +115,8 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
                       firstName: firstName,
                       lastName: lastName,
                       room: room,
-                      onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+                      onMenuTap: () =>
+                          _scaffoldKey.currentState?.openEndDrawer(),
                     ),
                     const Spacer(),
                     const _ProximityBadge(),
@@ -108,7 +124,12 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
                     _UnlockButton(
                       isUnlocked: _isUnlocked,
                       isLoading: _isLoading,
-                      onTap: unlockDoor,
+                      onTap:
+                          lockSnapshot.connectionState ==
+                                  ConnectionState.done &&
+                              _currentLockId != null
+                          ? unlockDoor
+                          : null,
                     ),
                     const SizedBox(height: 36),
                     _UnlockHint(isUnlocked: _isUnlocked),
@@ -238,7 +259,9 @@ class _UnlockButton extends StatelessWidget {
   });
   final bool isUnlocked;
   final bool isLoading;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+
+  bool get _enabled => onTap != null;
 
   @override
   Widget build(BuildContext context) {
@@ -247,75 +270,80 @@ class _UnlockButton extends StatelessWidget {
         : (isUnlocked ? _kUnlockGreen : _kUnlockBlue);
 
     return Center(
-      child: GestureDetector(
-        onTap: isUnlocked ? null : onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeOut,
-          width: 220,
-          height: 220,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isLoading
-                ? _kUnlockOrange
-                : (isUnlocked ? _kUnlockGreen : _kUnlockBlue),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.15),
-              width: 1.5,
+      child: Opacity(
+        opacity: _enabled ? 1.0 : 0.4,
+        child: GestureDetector(
+          onTap: isUnlocked ? null : onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeOut,
+            width: 220,
+            height: 220,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isLoading
+                  ? _kUnlockOrange
+                  : (isUnlocked ? _kUnlockGreen : _kUnlockBlue),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.15),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: glowColor.withValues(alpha: 0.55),
+                  blurRadius: 50,
+                  spreadRadius: 10,
+                ),
+                BoxShadow(
+                  color: glowColor.withValues(alpha: 0.25),
+                  blurRadius: 1000,
+                  spreadRadius: 30,
+                ),
+              ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: glowColor.withValues(alpha: 0.55),
-                blurRadius: 50,
-                spreadRadius: 10,
-              ),
-              BoxShadow(
-                color: glowColor.withValues(alpha: 0.25),
-                blurRadius: 1000,
-                spreadRadius: 30,
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              isLoading
-                  ?
-                    // loading spinner
-                    const SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                isLoading
+                    ?
+                      // loading spinner
+                      const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
+                        ),
+                      )
+                    : AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: Icon(
+                          (isUnlocked
+                              ? Icons.check_circle_rounded
+                              : Icons.lock_open_rounded),
+                          key: ValueKey(isUnlocked),
+                          size: 72,
+                          color: Colors.white,
+                        ),
                       ),
-                    )
-                  : AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: Icon(
-                        (isUnlocked
-                            ? Icons.check_circle_rounded
-                            : Icons.lock_open_rounded),
-                        key: ValueKey(isUnlocked),
-                        size: 72,
-                        color: Colors.white,
-                      ),
+                const SizedBox(height: 8),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: Text(
+                    isLoading
+                        ? 'Unlocking'
+                        : (isUnlocked ? 'Unlocked' : 'Unlock'),
+                    key: ValueKey(isUnlocked),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
                     ),
-              const SizedBox(height: 8),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: Text(
-                  isLoading
-                      ? 'Unlocking'
-                      : (isUnlocked ? 'Unlocked' : 'Unlock'),
-                  key: ValueKey(isUnlocked),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
