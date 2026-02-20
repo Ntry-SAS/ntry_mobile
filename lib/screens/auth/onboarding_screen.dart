@@ -45,6 +45,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         'hasCompletedOnboarding': true,
         'role': _roleIndex == 0 ? 'resident' : 'admin',
         'organization': _ownDevice ? 'Individual' : _selectedOrganization,
+        'ownDevice': _ownDevice,
+        'approvalStatus': 'pending',
       });
 
       // Refresh the auth service — the router will automatically redirect
