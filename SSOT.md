@@ -582,6 +582,7 @@ Stores profile data for every registered user. `uid` matches the Firebase Auth U
   email: string,
   role: "resident" | "admin",
   organization: string,           // "Individual" (personal device) or org name e.g. "CBU"
+  lock_id: string,                // ID of the locks/ document assigned to this resident
   createdAt: timestamp,
   hasCompletedOnboarding: boolean, // true once onboarding form is submitted
   isActive: boolean                // false = account suspended (set by admin, not on creation)
@@ -653,9 +654,12 @@ One document per physical lock/door.
 ```
 {
   name: string,             // e.g., "Room 204 — North Hall"
+  room: string,             // short room label displayed in the resident home header (e.g. "Room 204")
   location: string,
   deviceId: string,         // M5Stack device ID registered in Cloud IoT Core
   isLockedDown: boolean,    // if true, all entry methods blocked
+  unlocked: boolean,        // live unlock state; written true on unlock, false after 5-second relock
+  timestamp: timestamp,     // server timestamp of the last unlock/relock event (FieldValue.serverTimestamp())
   lastEvent: timestamp,
   status: "locked" | "unlocked"
 }
