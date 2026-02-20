@@ -19,6 +19,7 @@ class ResidentHomeScreen extends StatefulWidget {
 class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   late final Future<Map<String, dynamic>?> _userFuture;
+  late final Future<Map<String, dynamic>?> _lockFuture;
   bool _isUnlocked = false;
   bool _isLoading = false;
 
@@ -26,6 +27,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   void initState() {
     super.initState();
     _userFuture = _fetchUser();
+    _lockFuture = _fetchLock();
   }
 
   Future<Map<String, dynamic>?> _fetchUser() async {
@@ -34,6 +36,17 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     final doc = await FirebaseFirestore.instance
         .collection('users')
         .doc(user.uid)
+        .get();
+    return doc.exists ? doc.data() : null;
+  }
+
+  Future<Map<String, dynamic>?> _fetchLock() async {
+    final userData = await _userFuture;
+    final lockId = userData?['lock_id'] as String?;
+    if (lockId == null) return null;
+    final doc = await FirebaseFirestore.instance
+        .collection('locks')
+        .doc(lockId)
         .get();
     return doc.exists ? doc.data() : null;
   }
@@ -65,40 +78,46 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>?>(
       future: _userFuture,
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        final firstName = data?['first_name'] as String? ?? '';
-        final lastName = data?['last_name'] as String? ?? '';
-        final room = data?['room'] as String? ?? '';
+      builder: (context, userSnapshot) {
+        final userData = userSnapshot.data;
+        final firstName = userData?['first_name'] as String? ?? '';
+        final lastName = userData?['last_name'] as String? ?? '';
 
-        return Scaffold(
-          key: _scaffoldKey,
-          backgroundColor: AppColors.black,
-          endDrawer: _Drawer(onNavigate: _navigate),
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Header(
-                  firstName: firstName,
-                  lastName: lastName,
-                  room: room,
-                  onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+        return FutureBuilder<Map<String, dynamic>?>(
+          future: _lockFuture,
+          builder: (context, lockSnapshot) {
+            final room = lockSnapshot.data?['room'] as String? ?? '';
+
+            return Scaffold(
+              key: _scaffoldKey,
+              backgroundColor: AppColors.black,
+              endDrawer: _Drawer(onNavigate: _navigate),
+              body: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Header(
+                      firstName: firstName,
+                      lastName: lastName,
+                      room: room,
+                      onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+                    ),
+                    const Spacer(),
+                    const _ProximityBadge(),
+                    const SizedBox(height: 28),
+                    _UnlockButton(
+                      isUnlocked: _isUnlocked,
+                      isLoading: _isLoading,
+                      onTap: unlockDoor,
+                    ),
+                    const SizedBox(height: 36),
+                    _UnlockHint(isUnlocked: _isUnlocked),
+                    const Spacer(flex: 2),
+                  ],
                 ),
-                const Spacer(),
-                const _ProximityBadge(),
-                const SizedBox(height: 28),
-                _UnlockButton(
-                  isUnlocked: _isUnlocked,
-                  isLoading: _isLoading,
-                  onTap: unlockDoor,
-                ),
-                const SizedBox(height: 36),
-                _UnlockHint(isUnlocked: _isUnlocked),
-                const Spacer(flex: 2),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -139,7 +158,7 @@ class _Header extends StatelessWidget {
               ),
               if (room.isNotEmpty)
                 Text(
-                  '$room',
+                  room,
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.subtle),
