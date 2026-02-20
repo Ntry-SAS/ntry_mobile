@@ -67,7 +67,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
           .doc(_currentLockId)
           .set({
             'unlocked': true,
-            'timestamp': FieldValue.serverTimestamp(),
+            'last_unlocked': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
       setState(() {
         _isUnlocked = true;
