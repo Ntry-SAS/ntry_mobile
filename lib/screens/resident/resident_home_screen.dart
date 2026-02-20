@@ -5,8 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 
-// ── Blue used exclusively for the unlock button glow ──────────────────────
 const _kUnlockBlue = Color(0xFF4A50E4);
+const _kUnlockGreen = Color(0xFF22C55E);
+const _kUnlockOrange = Color(0xFFF97316);
 
 class ResidentHomeScreen extends StatefulWidget {
   const ResidentHomeScreen({super.key});
@@ -18,6 +19,8 @@ class ResidentHomeScreen extends StatefulWidget {
 class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   late final Future<Map<String, dynamic>?> _userFuture;
+  bool _isUnlocked = false;
+  bool _isLoading = false;
 
   @override
   void initState() {
@@ -38,6 +41,24 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   void _navigate(String route) {
     Navigator.of(context).pop();
     context.push(route);
+  }
+
+  void unlockDoor() async {
+    setState(() {
+      _isLoading = true;
+    });
+    await Future.delayed(const Duration(seconds: 2));
+    setState(() {
+      _isUnlocked = true;
+      _isLoading = false;
+    });
+    Future.delayed(const Duration(seconds: 5), () {
+      if (mounted) {
+        setState(() {
+          _isUnlocked = false;
+        });
+      }
+    });
   }
 
   @override
@@ -67,9 +88,13 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
                 const Spacer(),
                 const _ProximityBadge(),
                 const SizedBox(height: 28),
-                const _UnlockButton(),
+                _UnlockButton(
+                  isUnlocked: _isUnlocked,
+                  isLoading: _isLoading,
+                  onTap: unlockDoor,
+                ),
                 const SizedBox(height: 36),
-                const _UnlockHint(),
+                _UnlockHint(isUnlocked: _isUnlocked),
                 const Spacer(flex: 2),
               ],
             ),
@@ -114,7 +139,7 @@ class _Header extends StatelessWidget {
               ),
               if (room.isNotEmpty)
                 Text(
-                  'Room $room',
+                  '$room',
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.subtle),
@@ -140,9 +165,9 @@ class _MenuButton extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: AppColors.elevated,
+          // color: AppColors.elevated,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
+          // border: Border.all(color: AppColors.border),
         ),
         child: const Icon(Icons.menu_rounded, color: AppColors.white, size: 22),
       ),
@@ -187,52 +212,88 @@ class _ProximityBadge extends StatelessWidget {
 // ── Unlock Button ───────────────────────────────────────────────────────────
 
 class _UnlockButton extends StatelessWidget {
-  const _UnlockButton();
+  const _UnlockButton({
+    required this.isUnlocked,
+    required this.onTap,
+    required this.isLoading,
+  });
+  final bool isUnlocked;
+  final bool isLoading;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final glowColor = isLoading
+        ? _kUnlockOrange
+        : (isUnlocked ? _kUnlockGreen : _kUnlockBlue);
+
     return Center(
       child: GestureDetector(
-        onTap: () {
-          // TODO: trigger unlock
-        },
-        child: Container(
+        onTap: isUnlocked ? null : onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeOut,
           width: 220,
           height: 220,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: _kUnlockBlue,
+            color: isLoading
+                ? _kUnlockOrange
+                : (isUnlocked ? _kUnlockGreen : _kUnlockBlue),
             border: Border.all(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.15),
               width: 1.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: _kUnlockBlue.withOpacity(0.55),
+                color: glowColor.withValues(alpha: 0.55),
                 blurRadius: 50,
                 spreadRadius: 10,
               ),
               BoxShadow(
-                color: _kUnlockBlue.withOpacity(0.25),
-                blurRadius: 120,
-                spreadRadius: 50,
+                color: glowColor.withValues(alpha: 0.25),
+                blurRadius: 1000,
+                spreadRadius: 30,
               ),
             ],
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.lock_open_rounded,
-                size: 72,
-                color: Colors.white,
-              ),
+              isLoading
+                  ?
+                    // loading spinner
+                    const SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      child: Icon(
+                        (isUnlocked
+                            ? Icons.check_circle_rounded
+                            : Icons.lock_open_rounded),
+                        key: ValueKey(isUnlocked),
+                        size: 72,
+                        color: Colors.white,
+                      ),
+                    ),
               const SizedBox(height: 8),
-              Text(
-                'Unlock',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Text(
+                  isLoading
+                      ? 'Unlocking'
+                      : (isUnlocked ? 'Unlocked' : 'Unlock'),
+                  key: ValueKey(isUnlocked),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -246,16 +307,19 @@ class _UnlockButton extends StatelessWidget {
 // ── Hint Text ───────────────────────────────────────────────────────────────
 
 class _UnlockHint extends StatelessWidget {
-  const _UnlockHint();
+  const _UnlockHint({required this.isUnlocked});
+  final bool isUnlocked;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
       child: Text(
-        'Walk up to unlock automatically',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: AppColors.subtle),
+        isUnlocked ? 'Door is unlocked' : 'Walk up to unlock automatically',
+        key: ValueKey(isUnlocked),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: isUnlocked ? _kUnlockGreen : AppColors.subtle,
+        ),
       ),
     );
   }
