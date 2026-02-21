@@ -381,6 +381,7 @@ class _LockSelectorSheetState extends State<_LockSelectorSheet> {
               }
               final locks = snapshot.data!.docs;
               return DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _selectedLockId,
                 decoration: const InputDecoration(
                   hintText: 'Select a lock',
@@ -392,7 +393,10 @@ class _LockSelectorSheetState extends State<_LockSelectorSheet> {
                   final room = d['room'] as String?;
                   return DropdownMenuItem<String>(
                     value: doc.id,
-                    child: Text(room != null ? '$name ($room)' : name),
+                    child: Text(
+                      room != null ? '$name ($room)' : name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }).toList(),
                 onChanged: (value) => setState(() => _selectedLockId = value),

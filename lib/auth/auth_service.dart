@@ -40,7 +40,13 @@ class AuthService extends ChangeNotifier {
   Future<void> _onAuthStateChanged(User? user) async {
     _currentUser = user;
     if (user != null) {
-      await _checkProfile(user.uid);
+      try {
+        await _checkProfile(user.uid);
+      } catch (_) {
+        _hasProfile = false;
+        _role = null;
+        _approvalStatus = null;
+      }
     } else {
       _hasProfile = false;
       _role = null;
