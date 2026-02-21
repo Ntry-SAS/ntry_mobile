@@ -44,6 +44,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       builder: (context, snapshot) {
         final data = snapshot.data;
         final firstName = data?['first_name'] as String? ?? '';
+        final org = data?['organization'] as String?;
 
         return Scaffold(
           appBar: AppBar(
@@ -106,12 +107,33 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 40),
-                _dashboardCard(
-                  context,
-                  title: 'Manage Users',
-                  icon: Icons.group_outlined,
-                  route: '/admin-home/manage-users',
-                ),
+                // Manage Users card with live pending badge
+                if (org != null)
+                  StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('users')
+                        .where('organization', isEqualTo: org)
+                        .where('approvalStatus', isEqualTo: 'pending')
+                        .snapshots(),
+                    builder: (context, badgeSnapshot) {
+                      final pendingCount =
+                          badgeSnapshot.data?.docs.length ?? 0;
+                      return _dashboardCard(
+                        context,
+                        title: 'Manage Users',
+                        icon: Icons.group_outlined,
+                        route: '/admin-home/manage-users',
+                        badgeCount: pendingCount > 0 ? pendingCount : null,
+                      );
+                    },
+                  )
+                else
+                  _dashboardCard(
+                    context,
+                    title: 'Manage Users',
+                    icon: Icons.group_outlined,
+                    route: '/admin-home/manage-users',
+                  ),
                 const SizedBox(height: 16),
                 _dashboardCard(
                   context,
@@ -139,6 +161,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     required String title,
     required IconData icon,
     required String route,
+    int? badgeCount,
   }) {
     final colors = Theme.of(context).colorScheme;
 
@@ -165,6 +188,25 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 ),
               ),
             ),
+            if (badgeCount != null) ...[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colors.error,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$badgeCount',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onError,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
             const Icon(Icons.arrow_forward_ios, size: 16),
           ],
         ),

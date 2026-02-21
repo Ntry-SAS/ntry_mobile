@@ -187,6 +187,7 @@ ntry_mobile/
 │   │   │   └── guest_qr_screen.dart
 │   │   ├── resident/
 │   │   │   ├── resident_home_screen.dart
+│   │   │   ├── pending_approval_screen.dart
 │   │   │   ├── activity_screen.dart
 │   │   │   ├── guest_management_screen.dart
 │   │   │   ├── device_settings_screen.dart
@@ -248,7 +249,7 @@ Ntry has three distinct user roles. Each role has a separate navigation experien
 
 **Resident** — The primary user. A student living in the dorm. They can unlock their own door (manually or via proximity), generate guest passes, register their device, and revoke guest passes they've issued.
 
-**Admin** — Building staff or an RA. They can view all residents, manage which devices are authorized, see the full access log, and issue emergency remote lock/unlock commands. Admin accounts are provisioned manually (not through self-sign-up).
+**Admin** — Building staff or an RA. They can view all residents, manage which devices are authorized, see the full access log, and issue emergency remote lock/unlock commands. Admins self-sign-up like residents, but must be approved by an existing approved admin in their organization (or manually approved in the Firebase Console for the first admin of a new org).
 
 **Guest** — A visitor with no app account. They receive a one-time entry code from a Resident via the share sheet. They enter the code on the auth screen to reach a full-screen QR code display. They scan that QR at the door camera. That's the entirety of their experience — simple and secure by design.
 
@@ -501,21 +502,27 @@ Screen 2:  Login Screen
                                              ↓
                                      Screen 4: Guest QR Display
 
+           PENDING APPROVAL FLOW (both roles)
+           Screen 5:  Pending Approval Screen
+               └── (real-time listener — auto-redirects to home when approved)
+
            RESIDENT FLOW
-           Screen 5:  Resident Home (Unlock button + BLE status)
-               ├── Screen 6:  Activity (access log for this resident)
-               ├── Screen 7:  Guest Management (list + revoke)
-               ├── Screen 8:  Device Settings (register device, BLE UUID)
-               └── Screen 9:  Profile
+           Screen 6:  Resident Home (Unlock button + BLE status)
+               ├── Screen 7:  Activity (access log for this resident)
+               ├── Screen 8:  Guest Management (list + revoke)
+               ├── Screen 9:  Device Settings (register device, BLE UUID)
+               └── Screen 10: Profile
 
            ADMIN FLOW
-           Screen 10: Admin Home Dashboard
-               ├── Screen 11: Manage Users
-               ├── Screen 12: Access Logs (full building log)
-               └── Screen 13: Lock Management (Force Unlock / Lockdown)
+           Screen 11: Admin Home Dashboard (live pending-approval badge)
+               ├── Screen 12: Manage Users (Pending tab + All Users tab)
+               ├── Screen 13: Access Logs (full building log)
+               └── Screen 14: Lock Management (Force Unlock / Lockdown)
 ```
 
-**New user onboarding:** First-time users (no Firestore profile yet) are redirected to the Onboarding screen after login to complete their profile before reaching their home screen.
+**New user onboarding:** First-time users (no Firestore profile yet) are redirected to the Onboarding screen after login to complete their profile. On submit, `approvalStatus: "pending"` is written for all users. The router then routes them to `/pending`.
+
+**Approval flow:** All new users (resident or admin) land on `/pending` after onboarding. An approved admin in their organization reviews requests in Manage Users → Pending tab and approves or denies. When approved, a Firestore real-time listener on the pending screen fires `refreshProfile()`, which causes the router to redirect automatically to the correct home screen. The first admin of a new organization must be manually set to `approvalStatus: "approved"` in the Firebase Console by a developer.
 
 **Navigation implementation:** GoRouter with role-based redirect logic in `lib/routing/app_router.dart`. The router listens to `AuthService` (a `ChangeNotifier`) and re-evaluates redirects on any auth state change. Resident and Admin flows use separate route prefixes (`/home/...` vs `/admin-home/...`) to keep back-navigation scoped correctly.
 
@@ -581,15 +588,21 @@ Stores profile data for every registered user. `uid` matches the Firebase Auth U
   last_name: string,
   email: string,
   role: "resident" | "admin",
-  organization: string,           // "Individual" (personal device) or org name e.g. "CBU"
-  lock_id: string,                // ID of the locks/ document assigned to this resident
+  organization: string,            // "Individual" (personal device) or org name e.g. "CBU"
+  lock_id: string,                 // ID of the locks/ document assigned to this resident (set on approval)
   createdAt: timestamp,
   hasCompletedOnboarding: boolean, // true once onboarding form is submitted
-  isActive: boolean                // false = account suspended (set by admin, not on creation)
+  ownDevice: boolean,              // true if resident selected "I have my own personal Ntry device"
+  approvalStatus: "pending" | "approved" | "denied",
+                                   // written as "pending" on onboarding submit for all users;
+                                   // set to "approved"/"denied" by an admin in Manage Users
+  isActive: boolean                // false = account suspended (set by admin post-approval)
 }
 ```
 
 > **Note:** `isActive` is not written during onboarding — it defaults to `true` conceptually and is only explicitly set to `false` by an admin action. If your Firestore rules or queries depend on this field, handle the `undefined` case.
+
+> **Composite index required:** Queries on `(organization, approvalStatus)` require a composite Firestore index. Create it in the Firebase Console → Firestore → Indexes, or click the link in the Flutter debug console error when the query first runs. Collection: `users`, fields: `organization ASC, approvalStatus ASC`.
 
 ---
 
@@ -1019,4 +1032,4 @@ As an alternative to BLE proximity, a resident could tap their NFC-enabled phone
 
 ---
 
-*Last updated: Sprint 3 - 2/19/26 | Source of truth for all Ntry development decisions. When in doubt, come back here.*
+*Last updated: Sprint 3 - 2/20/26 | Source of truth for all Ntry development decisions. When in doubt, come back here.*

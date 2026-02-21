@@ -12,6 +12,7 @@ import 'package:ntry_mobile/screens/guest/guest_qr_screen.dart';
 import 'package:ntry_mobile/screens/resident/activity_screen.dart';
 import 'package:ntry_mobile/screens/resident/device_settings_screen.dart';
 import 'package:ntry_mobile/screens/resident/guest_management_screen.dart';
+import 'package:ntry_mobile/screens/auth/pending_approval_screen.dart';
 import 'package:ntry_mobile/screens/resident/resident_home_screen.dart';
 import 'package:ntry_mobile/screens/resident/profile_screen.dart';
 
@@ -27,6 +28,7 @@ GoRouter buildRouter(AuthService authService) {
       final hasProfile = authService.hasProfile;
       final location = state.matchedLocation;
       final isAdmin = authService.isAdmin;
+      final isPendingApproval = authService.isPendingApproval;
 
       // Not authenticated → allow login and guest routes only.
       if (!loggedIn) {
@@ -39,21 +41,23 @@ GoRouter buildRouter(AuthService authService) {
         return location == '/onboarding' ? null : '/onboarding';
       }
 
-      // Authenticated with a complete profile.
+      // Has profile but pending/denied → force /pending screen.
+      if (isPendingApproval) {
+        return location == '/pending' ? null : '/pending';
+      }
+
+      // Approved user — redirect away from auth/pending screens.
+      if (location == '/login' ||
+          location == '/onboarding' ||
+          location == '/pending') {
+        return isAdmin ? '/admin-home' : '/home';
+      }
+
+      // Enforce role-based route boundaries.
       if (isAdmin) {
-        // Admins cannot access resident or shared-profile-under-home routes.
         if (location.startsWith('/home')) return '/admin-home';
-        // Send admins away from login/onboarding.
-        if (location == '/login' || location == '/onboarding') {
-          return '/admin-home';
-        }
       } else {
-        // Residents cannot access admin routes.
         if (location.startsWith('/admin-home')) return '/home';
-        // Send residents away from login/onboarding.
-        if (location == '/login' || location == '/onboarding') {
-          return '/home';
-        }
       }
 
       return null;
@@ -67,6 +71,10 @@ GoRouter buildRouter(AuthService authService) {
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/pending',
+        builder: (context, state) => const PendingApprovalScreen(),
       ),
 
       // ── Guest ────────────────────────────────────────────────────────
