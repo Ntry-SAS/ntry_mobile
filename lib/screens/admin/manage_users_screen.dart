@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/widgets/search_picker_sheet.dart';
 
 class ManageUsersScreen extends StatefulWidget {
   const ManageUsersScreen({super.key});
@@ -35,8 +36,10 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
       setState(() => _loadingOrg = false);
       return;
     }
-    final doc =
-        await FirebaseFirestore.instance.collection('users').doc(uid).get();
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .get();
     if (doc.exists) {
       final data = doc.data() as Map<String, dynamic>;
       setState(() {
@@ -76,7 +79,7 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
   }
 }
 
-// ── Pending Tab ──────────────────────────────────────────────────────────────
+// ── Pending Tab ───────────────────────────────────────────────────────────────
 
 class _PendingTab extends StatelessWidget {
   final String adminOrg;
@@ -98,7 +101,9 @@ class _PendingTab extends StatelessWidget {
           return Center(
             child: Text(
               'No pending requests.',
-              style: GoogleFonts.inter(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: GoogleFonts.inter(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -108,11 +113,7 @@ class _PendingTab extends StatelessWidget {
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final data = docs[index].data() as Map<String, dynamic>;
-            return _UserCard(
-              uid: docs[index].id,
-              data: data,
-              isPending: true,
-            );
+            return _UserCard(uid: docs[index].id, data: data, isPending: true);
           },
         );
       },
@@ -142,7 +143,9 @@ class _AllUsersTab extends StatelessWidget {
           return Center(
             child: Text(
               'No approved users.',
-              style: GoogleFonts.inter(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: GoogleFonts.inter(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           );
         }
@@ -152,11 +155,7 @@ class _AllUsersTab extends StatelessWidget {
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final data = docs[index].data() as Map<String, dynamic>;
-            return _UserCard(
-              uid: docs[index].id,
-              data: data,
-              isPending: false,
-            );
+            return _UserCard(uid: docs[index].id, data: data, isPending: false);
           },
         );
       },
@@ -186,20 +185,43 @@ class _UserCard extends StatelessWidget {
     return '—';
   }
 
-  void _handleApprove(BuildContext context) {
+  Future<List<PickerOption>> _fetchLocks() async {
+    final snap = await FirebaseFirestore.instance.collection('locks').get();
+    return snap.docs.map((doc) {
+      final d = doc.data();
+      final name = d['name'] as String? ?? doc.id;
+      final room = d['room'] as String?;
+      return PickerOption(
+        id: doc.id,
+        label: room != null ? '$name · $room' : name,
+      );
+    }).toList();
+  }
+
+  Future<void> _handleApprove(BuildContext context) async {
     final role = data['role'] as String? ?? 'resident';
     if (role == 'resident') {
-      showModalBottomSheet(
+      final selected = await showModalBottomSheet<PickerOption>(
         context: context,
         isScrollControlled: true,
-        builder: (ctx) => _LockSelectorSheet(uid: uid),
+        builder: (ctx) => SearchPickerSheet(
+          title: 'Assign Lock',
+          subtitle: 'Search by room name or lock ID.',
+          searchHint: 'Search by room or name...',
+          itemIcon: Icons.lock_outline,
+          optionsFuture: _fetchLocks(),
+        ),
       );
+      if (selected != null && context.mounted) {
+        await FirebaseFirestore.instance.collection('users').doc(uid).update({
+          'approvalStatus': 'approved',
+          'lock_id': selected.id,
+        });
+      }
     } else {
-      // Admin — no lock assignment needed
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .update({'approvalStatus': 'approved'});
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'approvalStatus': 'approved',
+      });
     }
   }
 
@@ -224,11 +246,10 @@ class _UserCard extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed == true) {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .update({'approvalStatus': 'denied'});
+    if (confirmed == true && context.mounted) {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'approvalStatus': 'denied',
+      });
     }
   }
 
@@ -254,9 +275,40 @@ class _UserCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '$firstName $lastName',
-                        style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+                      Row(
+                        children: [
+                          Text(
+                            '$firstName $lastName',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (!isPending && role == 'resident')
+                            IconButton(
+                              icon: const Icon(Icons.edit_square, size: 16),
+                              color: colors.primary,
+                              onPressed: () async {
+                                final selected =
+                                    await showModalBottomSheet<PickerOption>(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  builder: (ctx) => SearchPickerSheet(
+                                    title: 'Assign Lock',
+                                    subtitle: 'Search by room name or lock ID.',
+                                    searchHint: 'Search by room or name...',
+                                    itemIcon: Icons.lock_outline,
+                                    optionsFuture: _fetchLocks(),
+                                  ),
+                                );
+                                if (selected != null && context.mounted) {
+                                  await FirebaseFirestore.instance
+                                      .collection('users')
+                                      .doc(uid)
+                                      .update({'lock_id': selected.id});
+                                }
+                              },
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -283,7 +335,7 @@ class _UserCard extends StatelessWidget {
               )
             else if (role == 'resident' && lockId != null)
               Text(
-                'Lock: $lockId',
+                'Lock ID: $lockId',
                 style: GoogleFonts.inter(
                   fontSize: 12,
                   color: colors.onSurfaceVariant,
@@ -320,111 +372,6 @@ class _UserCard extends StatelessWidget {
   }
 }
 
-// ── Lock Selector Bottom Sheet ────────────────────────────────────────────────
-
-class _LockSelectorSheet extends StatefulWidget {
-  final String uid;
-  const _LockSelectorSheet({required this.uid});
-
-  @override
-  State<_LockSelectorSheet> createState() => _LockSelectorSheetState();
-}
-
-class _LockSelectorSheetState extends State<_LockSelectorSheet> {
-  String? _selectedLockId;
-  bool _isSubmitting = false;
-
-  Future<void> _confirm() async {
-    if (_selectedLockId == null) return;
-    setState(() => _isSubmitting = true);
-    await FirebaseFirestore.instance.collection('users').doc(widget.uid).update({
-      'approvalStatus': 'approved',
-      'lock_id': _selectedLockId,
-    });
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        top: 24,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Assign Lock',
-            style: GoogleFonts.inter(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Select the lock to assign to this resident.',
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 16),
-          FutureBuilder<QuerySnapshot>(
-            future: FirebaseFirestore.instance.collection('locks').get(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final locks = snapshot.data!.docs;
-              return DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _selectedLockId,
-                decoration: const InputDecoration(
-                  hintText: 'Select a lock',
-                  prefixIcon: Icon(Icons.lock_outline, size: 20),
-                ),
-                items: locks.map((doc) {
-                  final d = doc.data() as Map<String, dynamic>;
-                  final name = d['name'] as String? ?? doc.id;
-                  final room = d['room'] as String?;
-                  return DropdownMenuItem<String>(
-                    value: doc.id,
-                    child: Text(
-                      room != null ? '$name ($room)' : name,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (value) => setState(() => _selectedLockId = value),
-              );
-            },
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: (_selectedLockId == null || _isSubmitting)
-                  ? null
-                  : _confirm,
-              child: _isSubmitting
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Confirm'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ── Role Chip ─────────────────────────────────────────────────────────────────
 
 class _RoleChip extends StatelessWidget {
@@ -446,7 +393,9 @@ class _RoleChip extends StatelessWidget {
         style: GoogleFonts.inter(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: isAdmin ? colors.onPrimaryContainer : colors.onSecondaryContainer,
+          color: isAdmin
+              ? colors.onPrimaryContainer
+              : colors.onSecondaryContainer,
         ),
       ),
     );

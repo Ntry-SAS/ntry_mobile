@@ -12,7 +12,7 @@ import 'package:ntry_mobile/screens/guest/guest_qr_screen.dart';
 import 'package:ntry_mobile/screens/resident/activity_screen.dart';
 import 'package:ntry_mobile/screens/resident/device_settings_screen.dart';
 import 'package:ntry_mobile/screens/resident/guest_management_screen.dart';
-import 'package:ntry_mobile/screens/resident/pending_approval_screen.dart';
+import 'package:ntry_mobile/screens/auth/pending_approval_screen.dart';
 import 'package:ntry_mobile/screens/resident/resident_home_screen.dart';
 import 'package:ntry_mobile/screens/resident/profile_screen.dart';
 
