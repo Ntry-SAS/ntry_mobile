@@ -68,6 +68,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
           .set({
             'unlocked': true,
             'last_unlocked': FieldValue.serverTimestamp(),
+            'status': 'unlocked',
           }, SetOptions(merge: true));
       setState(() {
         _isUnlocked = true;
@@ -77,6 +78,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
         if (mounted) setState(() => _isUnlocked = false);
         FirebaseFirestore.instance.collection('locks').doc(_currentLockId).set({
           'unlocked': false,
+          'status': 'locked',
         }, SetOptions(merge: true));
       });
     } catch (_) {

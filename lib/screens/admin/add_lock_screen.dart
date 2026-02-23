@@ -133,7 +133,7 @@ class _AddLockScreenState extends State<AddLockScreen> {
         'unlocked': false,
         'status': 'locked',
         'timestamp': FieldValue.serverTimestamp(),
-        'lastEvent': FieldValue.serverTimestamp(),
+        'last_unlocked': null,
       });
 
       if (mounted) Navigator.of(context).pop();

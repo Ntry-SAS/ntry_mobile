@@ -22,8 +22,26 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
 
   late final TextEditingController _nameController;
   late final TextEditingController _roomController;
-  late final TextEditingController _locationController;
   late final TextEditingController _deviceIdController;
+  TextEditingController? _locationFieldController;
+
+  // Tracked separately for dirty detection (controllers handle the rest)
+  late String _origName;
+  late String _origRoom;
+  late String _origLocation;
+  late String _origDeviceId;
+
+  String _locationText = '';
+  bool get _isNewLocation {
+    if (_locationText.isEmpty) return false;
+    return !_locations.any(
+      (l) => l.name.toLowerCase() == _locationText.toLowerCase(),
+    );
+  }
+
+  List<_LocationOption> _locations = [];
+  bool _loadingLocations = true;
+  String? _org;
 
   bool _saving = false;
   bool _isDirty = false;
@@ -34,22 +52,22 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   void initState() {
     super.initState();
     final d = widget.initialData;
-    _nameController = TextEditingController(text: d['name'] as String? ?? '');
-    _roomController = TextEditingController(text: d['room'] as String? ?? '');
-    _locationController =
-        TextEditingController(text: d['location'] as String? ?? '');
-    _deviceIdController =
-        TextEditingController(text: d['deviceId'] as String? ?? '');
+    _origName = d['name'] as String? ?? '';
+    _origRoom = d['room'] as String? ?? '';
+    _origLocation = d['location'] as String? ?? '';
+    _origDeviceId = d['deviceId'] as String? ?? '';
+    _org = d['organization'] as String?;
+    _locationText = _origLocation;
 
-    for (final c in [
-      _nameController,
-      _roomController,
-      _locationController,
-      _deviceIdController,
-    ]) {
-      c.addListener(_onFieldChanged);
+    _nameController = TextEditingController(text: _origName);
+    _roomController = TextEditingController(text: _origRoom);
+    _deviceIdController = TextEditingController(text: _origDeviceId);
+
+    for (final c in [_nameController, _roomController, _deviceIdController]) {
+      c.addListener(_updateDirty);
     }
 
+    _loadLocations();
     _usersFuture = _fetchUsers();
   }
 
@@ -57,18 +75,39 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   void dispose() {
     _nameController.dispose();
     _roomController.dispose();
-    _locationController.dispose();
     _deviceIdController.dispose();
     super.dispose();
   }
 
-  void _onFieldChanged() {
-    final d = widget.initialData;
-    final dirty = _nameController.text != (d['name'] as String? ?? '') ||
-        _roomController.text != (d['room'] as String? ?? '') ||
-        _locationController.text != (d['location'] as String? ?? '') ||
-        _deviceIdController.text != (d['deviceId'] as String? ?? '');
+  Future<void> _loadLocations() async {
+    if (_org == null) {
+      setState(() => _loadingLocations = false);
+      return;
+    }
+    final snap = await FirebaseFirestore.instance
+        .collection('locations')
+        .where('organization', isEqualTo: _org)
+        .get();
 
+    final locs = snap.docs.map((d) {
+      final data = d.data();
+      return _LocationOption(id: d.id, name: data['name'] as String? ?? d.id);
+    }).toList()..sort((a, b) => a.name.compareTo(b.name));
+
+    if (mounted) {
+      setState(() {
+        _locations = locs;
+        _loadingLocations = false;
+      });
+    }
+  }
+
+  void _updateDirty() {
+    final dirty =
+        _nameController.text != _origName ||
+        _roomController.text != _origRoom ||
+        _locationText != _origLocation ||
+        _deviceIdController.text != _origDeviceId;
     if (dirty != _isDirty) setState(() => _isDirty = dirty);
   }
 
@@ -91,23 +130,66 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
     }).toList();
   }
 
+  void _refreshUsers() {
+    setState(() => _usersFuture = _fetchUsers());
+  }
+
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final locationText =
+        (_locationFieldController?.text.trim() ?? '').isNotEmpty
+        ? _locationFieldController!.text.trim()
+        : _locationText;
+    if (locationText.isEmpty) return;
+
     setState(() => _saving = true);
 
     try {
+      // Resolve or create location
+      final existingLoc = _locations.firstWhere(
+        (l) => l.name.toLowerCase() == locationText.toLowerCase(),
+        orElse: () => const _LocationOption(id: '', name: ''),
+      );
+
+      final String locationId;
+      if (existingLoc.id.isNotEmpty) {
+        locationId = existingLoc.id;
+      } else {
+        final ref = await FirebaseFirestore.instance
+            .collection('locations')
+            .add({
+              'name': locationText,
+              'organization': _org,
+              'guestPassEnabled': true,
+              'guestPassMaxDurationHours': 24,
+              'autoRelockSeconds': 5,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+        locationId = ref.id;
+        _locations.add(_LocationOption(id: locationId, name: locationText));
+      }
+
       await FirebaseFirestore.instance
           .collection('locks')
           .doc(widget.lockId)
           .update({
-        'name': _nameController.text.trim(),
-        'room': _roomController.text.trim(),
-        'location': _locationController.text.trim(),
-        'deviceId': _deviceIdController.text.trim(),
-      });
+            'name': _nameController.text.trim(),
+            'room': _roomController.text.trim(),
+            'location': locationText,
+            'locationId': locationId,
+            'deviceId': _deviceIdController.text.trim(),
+          });
 
       if (mounted) {
+        // Update originals so dirty check resets cleanly
+        _origName = _nameController.text.trim();
+        _origRoom = _roomController.text.trim();
+        _origLocation = locationText;
+        _origDeviceId = _deviceIdController.text.trim();
+        _locationText = locationText;
         setState(() => _isDirty = false);
+
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Lock updated successfully.')),
         );
@@ -128,6 +210,8 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Lock Details')),
       body: StreamBuilder<DocumentSnapshot>(
@@ -146,16 +230,17 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // ── Status Hero ───────────────────────────────────
+                      // ── Status Hero ─────────────────────────────────────
                       _StatusCard(data: liveData ?? widget.initialData),
                       const SizedBox(height: 24),
 
-                      // ── Edit Details ──────────────────────────────────
+                      // ── Edit Details ─────────────────────────────────────
                       _SectionLabel('Lock Details'),
                       const SizedBox(height: 12),
                       Form(
                         key: _formKey,
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _EditField(
                               controller: _nameController,
@@ -169,11 +254,142 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                               icon: Icons.door_front_door_outlined,
                             ),
                             const SizedBox(height: 12),
-                            _EditField(
-                              controller: _locationController,
-                              label: 'Building / Area',
-                              icon: Icons.apartment_outlined,
-                            ),
+
+                            // ── Location autocomplete ───────────────────────
+                            if (_loadingLocations)
+                              const Center(child: CircularProgressIndicator())
+                            else
+                              Autocomplete<_LocationOption>(
+                                initialValue: TextEditingValue(
+                                  text: _origLocation,
+                                ),
+                                optionsBuilder: (textEditingValue) {
+                                  if (textEditingValue.text.isEmpty) {
+                                    return _locations;
+                                  }
+                                  final q = textEditingValue.text.toLowerCase();
+                                  return _locations.where(
+                                    (l) => l.name.toLowerCase().contains(q),
+                                  );
+                                },
+                                displayStringForOption: (o) => o.name,
+                                onSelected: (option) {
+                                  setState(() => _locationText = option.name);
+                                  _updateDirty();
+                                },
+                                fieldViewBuilder:
+                                    (
+                                      context,
+                                      controller,
+                                      focusNode,
+                                      onSubmitted,
+                                    ) {
+                                      _locationFieldController = controller;
+                                      return TextFormField(
+                                        controller: controller,
+                                        focusNode: focusNode,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Building / Area',
+                                          prefixIcon: Icon(
+                                            Icons.apartment_outlined,
+                                          ),
+                                        ),
+                                        textCapitalization:
+                                            TextCapitalization.words,
+                                        onChanged: (v) {
+                                          setState(
+                                            () => _locationText = v.trim(),
+                                          );
+                                          _updateDirty();
+                                        },
+                                        validator: (v) =>
+                                            (v == null || v.trim().isEmpty)
+                                            ? 'Required'
+                                            : null,
+                                      );
+                                    },
+                                optionsViewBuilder: (context, onSelected, options) {
+                                  return Align(
+                                    alignment: Alignment.topLeft,
+                                    child: Material(
+                                      elevation: 4,
+                                      borderRadius: BorderRadius.circular(12),
+                                      color: colors.surfaceContainerHighest,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxHeight: 200,
+                                        ),
+                                        child: ListView.builder(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 4,
+                                          ),
+                                          shrinkWrap: true,
+                                          itemCount: options.length,
+                                          itemBuilder: (context, index) {
+                                            final option = options.elementAt(
+                                              index,
+                                            );
+                                            return InkWell(
+                                              onTap: () => onSelected(option),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 12,
+                                                    ),
+                                                child: Row(
+                                                  children: [
+                                                    Icon(
+                                                      Icons.apartment_outlined,
+                                                      size: 16,
+                                                      color: colors
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Text(
+                                                      option.name,
+                                                      style: GoogleFonts.inter(
+                                                        fontSize: 14,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+
+                            if (_isNewLocation) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.info_outline,
+                                    size: 14,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'This will be created as a new location with default settings.',
+                                      style: GoogleFonts.inter(
+                                        fontSize: 12,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+
                             const SizedBox(height: 12),
                             _EditField(
                               controller: _deviceIdController,
@@ -184,7 +400,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                         ),
                       ),
 
-                      // ── Save Button ───────────────────────────────────
+                      // ── Save Button ─────────────────────────────────────
                       AnimatedSize(
                         duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOut,
@@ -200,7 +416,8 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                                             height: 20,
                                             width: 20,
                                             child: CircularProgressIndicator(
-                                                strokeWidth: 2),
+                                              strokeWidth: 2,
+                                            ),
                                           )
                                         : const Text('Save Changes'),
                                   ),
@@ -211,7 +428,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
 
                       const SizedBox(height: 28),
 
-                      // ── Access List ───────────────────────────────────
+                      // ── Access List ─────────────────────────────────────
                       _SectionLabel('Has Access'),
                       const SizedBox(height: 12),
                     ],
@@ -219,7 +436,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                 ),
               ),
 
-              // Users list as sliver so it scrolls naturally
+              // Users as sliver so the whole page scrolls together
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                 sliver: FutureBuilder<List<_AccessUser>>(
@@ -232,16 +449,15 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                     }
                     final users = snap.data ?? [];
                     if (users.isEmpty) {
-                      return SliverToBoxAdapter(
-                        child: _EmptyAccess(),
-                      );
+                      return SliverToBoxAdapter(child: _EmptyAccess());
                     }
                     return SliverList.separated(
                       itemCount: users.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: 8),
-                      itemBuilder: (context, index) =>
-                          _AccessUserTile(user: users[index]),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) => _AccessUserTile(
+                        user: users[index],
+                        onRevoked: _refreshUsers,
+                      ),
                     );
                   },
                 ),
@@ -266,27 +482,28 @@ class _StatusCard extends StatelessWidget {
 
     final status = data['status'] as String? ?? 'locked';
     final isLockedDown = data['isLockedDown'] as bool? ?? false;
-    final lastEvent = data['lastEvent'] as Timestamp?;
+    // `last_unlocked` is the canonical field written by the device on unlock.
+    final lastUnlocked = data['last_unlocked'] as Timestamp?;
 
     final isUnlocked = status == 'unlocked';
 
     final statusColor = isLockedDown
         ? colors.error
         : isUnlocked
-            ? AppColors.accent
-            : colors.onSurfaceVariant;
+        ? AppColors.accent
+        : colors.onSurfaceVariant;
 
     final statusLabel = isLockedDown
         ? 'Locked Down'
         : isUnlocked
-            ? 'Unlocked'
-            : 'Locked';
+        ? 'Unlocked'
+        : 'Locked';
 
     final statusIcon = isLockedDown
         ? Icons.lock_clock_outlined
         : isUnlocked
-            ? Icons.lock_open_outlined
-            : Icons.lock_outline;
+        ? Icons.lock_open_outlined
+        : Icons.lock_outline;
 
     return Container(
       width: double.infinity,
@@ -294,14 +511,11 @@ class _StatusCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: statusColor.withAlpha(80),
-          width: 1.5,
-        ),
+        border: Border.all(color: statusColor.withAlpha(80), width: 1.5),
       ),
       child: Row(
         children: [
-          // ── Icon ──────────────────────────────────────────────────
+          // ── Lock icon ────────────────────────────────────────────────
           Container(
             width: 56,
             height: 56,
@@ -313,12 +527,11 @@ class _StatusCard extends StatelessWidget {
           ),
           const SizedBox(width: 16),
 
-          // ── Labels ────────────────────────────────────────────────
+          // ── Status + last event ──────────────────────────────────────
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Status pill
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -338,8 +551,6 @@ class _StatusCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-
-                // Last event
                 Row(
                   children: [
                     Icon(
@@ -349,8 +560,8 @@ class _StatusCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      lastEvent != null
-                          ? 'Last opened ${_formatRelative(lastEvent.toDate())}'
+                      lastUnlocked != null
+                          ? 'Last opened ${_formatRelative(lastUnlocked.toDate())}'
                           : 'Never opened',
                       style: GoogleFonts.inter(
                         fontSize: 12,
@@ -359,8 +570,6 @@ class _StatusCard extends StatelessWidget {
                     ),
                   ],
                 ),
-
-                // Lockdown warning
                 if (isLockedDown) ...[
                   const SizedBox(height: 6),
                   Row(
@@ -408,13 +617,9 @@ class _EditField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon),
-      ),
+      decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
       textCapitalization: TextCapitalization.words,
-      validator: (v) =>
-          (v == null || v.trim().isEmpty) ? 'Required' : null,
+      validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
     );
   }
 }
@@ -423,7 +628,42 @@ class _EditField extends StatelessWidget {
 
 class _AccessUserTile extends StatelessWidget {
   final _AccessUser user;
-  const _AccessUserTile({required this.user});
+  final VoidCallback onRevoked;
+
+  const _AccessUserTile({required this.user, required this.onRevoked});
+
+  Future<void> _revokeAccess(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Revoke Access'),
+        content: Text(
+          'Remove access for ${user.firstName} ${user.lastName}?\n'
+          'They will no longer be able to open this lock.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(ctx).colorScheme.error,
+            ),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).update(
+        {'lock_id': FieldValue.delete()},
+      );
+      onRevoked();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +672,7 @@ class _AccessUserTile extends StatelessWidget {
     final isAdmin = user.role == 'admin';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.only(left: 14, top: 10, bottom: 10, right: 4),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
@@ -481,15 +721,16 @@ class _AccessUserTile extends StatelessWidget {
 
           // Role chip
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
               color: isAdmin
                   ? colors.primaryContainer.withAlpha(50)
                   : AppColors.elevated,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: isAdmin ? colors.primary.withAlpha(60) : AppColors.border,
+                color: isAdmin
+                    ? colors.primary.withAlpha(60)
+                    : AppColors.border,
               ),
             ),
             child: Text(
@@ -500,6 +741,41 @@ class _AccessUserTile extends StatelessWidget {
                 color: isAdmin ? colors.primary : colors.onSurfaceVariant,
               ),
             ),
+          ),
+
+          // Three-dot menu
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'revoke') _revokeAccess(context);
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'revoke',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.remove_circle_outline,
+                      size: 18,
+                      color: colors.error,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Revoke Access',
+                      style: GoogleFonts.inter(
+                        color: colors.error,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            icon: Icon(
+              Icons.more_vert,
+              size: 20,
+              color: colors.onSurfaceVariant,
+            ),
+            padding: EdgeInsets.zero,
           ),
         ],
       ),
@@ -522,8 +798,11 @@ class _EmptyAccess extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(Icons.group_off_outlined,
-              size: 32, color: colors.onSurfaceVariant),
+          Icon(
+            Icons.group_off_outlined,
+            size: 32,
+            color: colors.onSurfaceVariant,
+          ),
           const SizedBox(height: 8),
           Text(
             'No users assigned to this lock.',
@@ -558,7 +837,13 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-// ── Data Model ────────────────────────────────────────────────────────────────
+// ── Data Models ───────────────────────────────────────────────────────────────
+
+class _LocationOption {
+  final String id;
+  final String name;
+  const _LocationOption({required this.id, required this.name});
+}
 
 class _AccessUser {
   final String uid;
@@ -581,7 +866,8 @@ class _AccessUser {
 String _initials(String first, String last) {
   final f = first.isNotEmpty ? first[0].toUpperCase() : '';
   final l = last.isNotEmpty ? last[0].toUpperCase() : '';
-  return '$f$l'.trim().isNotEmpty ? '$f$l' : '?';
+  final combined = '$f$l'.trim();
+  return combined.isNotEmpty ? combined : '?';
 }
 
 String _formatRelative(DateTime dt) {
@@ -598,14 +884,21 @@ String _formatRelative(DateTime dt) {
     return '$h ${h == 1 ? 'hour' : 'hours'} ago';
   }
   if (diff.inDays == 1) return 'yesterday';
-  if (diff.inDays < 7) {
-    final d = diff.inDays;
-    return '$d days ago';
-  }
+  if (diff.inDays < 7) return '${diff.inDays} days ago';
 
-  final months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   final local = dt.toLocal();
   final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
