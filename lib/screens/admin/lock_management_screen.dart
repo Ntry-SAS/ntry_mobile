@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:ntry_mobile/screens/admin/add_lock_screen.dart';
+import 'package:ntry_mobile/screens/admin/lock_detail_screen.dart';
 
 class LockManagementScreen extends StatefulWidget {
   const LockManagementScreen({super.key});
@@ -125,7 +126,17 @@ class _LockTile extends StatelessWidget {
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text('Room: $room'),
       trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-      onTap: () {},
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LockDetailScreen(
+              lockId: doc.id,
+              initialData: data,
+            ),
+          ),
+        );
+      },
     );
   }
 }
