@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:ntry_mobile/screens/admin/add_location_screen.dart';
+import 'package:ntry_mobile/screens/admin/location_detail_screen.dart';
 
 class LocationManagementScreen extends StatefulWidget {
   const LocationManagementScreen({super.key});
@@ -73,9 +74,9 @@ class LocationManagementScreenState extends State<LocationManagementScreen> {
                   itemCount: docs.length,
                   separatorBuilder: (_, _) => const Divider(),
                   itemBuilder: (context, index) {
-                    final data =
-                        docs[index].data() as Map<String, dynamic>;
-                    return _LocationCard(data: data);
+                    final doc = docs[index];
+                    final data = doc.data() as Map<String, dynamic>;
+                    return _LocationCard(docId: doc.id, data: data);
                   },
                 );
               },
@@ -102,8 +103,9 @@ class LocationManagementScreenState extends State<LocationManagementScreen> {
 // ── Location Card ──────────────────────────────────────────────────────────────
 
 class _LocationCard extends StatelessWidget {
+  final String docId;
   final Map<String, dynamic> data;
-  const _LocationCard({required this.data});
+  const _LocationCard({required this.docId, required this.data});
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +122,15 @@ class _LocationCard extends StatelessWidget {
       subtitle: Text(guestPassEnabled ? 'Guest pass enabled' : 'No guest pass'),
       trailing: const Icon(Icons.arrow_forward_ios, size: 16),
       onTap: () {
-        // TODO: navigate to location detail screen
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LocationDetailScreen(
+              locationId: docId,
+              initialData: data,
+            ),
+          ),
+        );
       },
     );
   }

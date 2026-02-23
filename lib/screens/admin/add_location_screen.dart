@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
+import 'package:ntry_mobile/widgets/location_form_widgets.dart';
 
 class AddLocationScreen extends StatefulWidget {
   final String organization;
@@ -14,11 +13,15 @@ class AddLocationScreen extends StatefulWidget {
 class _AddLocationScreenState extends State<AddLocationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _maxDurationController = TextEditingController(text: '2');
+
+  bool _guestPassEnabled = true;
   bool _submitting = false;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _maxDurationController.dispose();
     super.dispose();
   }
 
@@ -30,9 +33,9 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
       await FirebaseFirestore.instance.collection('locations').add({
         'name': _nameController.text.trim(),
         'organization': widget.organization,
-        'guestPassEnabled': true,
-        'guestPassMaxDurationHours': 24,
-        'autoRelockSeconds': 5,
+        'guestPassEnabled': _guestPassEnabled,
+        'guestPassMaxDurationHours':
+            int.tryParse(_maxDurationController.text.trim()) ?? 2,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -53,8 +56,6 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Add Location')),
       body: SingleChildScrollView(
@@ -64,22 +65,24 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const LockSectionLabel('Location Identity'),
+              // ── Identity ──────────────────────────────────────────────
+              const LocationSectionLabel('Location Identity'),
               const SizedBox(height: 12),
-              LockTextField(
-                controller: _nameController,
-                label: 'Location Name',
-                icon: Icons.location_on_outlined,
-                hintText: 'e.g. Smith Hall, Colony Living Area',
+              LocationNameField(controller: _nameController),
+
+              // ── Guest Pass ────────────────────────────────────────────
+              const SizedBox(height: 24),
+              const LocationSectionLabel('Guest Pass'),
+              LocationGuestPassSwitch(
+                value: _guestPassEnabled,
+                onChanged: (v) => setState(() => _guestPassEnabled = v),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Default settings (guest pass, auto-relock) can be adjusted after creation.',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
+              if (_guestPassEnabled) ...[
+                const SizedBox(height: 12),
+                LocationDurationField(controller: _maxDurationController),
+              ],
+
+              // ── Submit ────────────────────────────────────────────────
               const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,

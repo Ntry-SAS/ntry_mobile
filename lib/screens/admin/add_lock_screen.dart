@@ -114,8 +114,7 @@ class _AddLockScreenState extends State<AddLockScreen> {
           'name': locationText,
           'organization': _adminOrg,
           'guestPassEnabled': true,
-          'guestPassMaxDurationHours': 24,
-          'autoRelockSeconds': 5,
+          'guestPassMaxDurationHours': 2,
           'createdAt': FieldValue.serverTimestamp(),
         });
         locationId = newLocRef.id;
