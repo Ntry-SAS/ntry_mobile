@@ -11,40 +11,39 @@ class LockManagementScreen extends StatefulWidget {
 }
 
 class _LockManagementScreenState extends State<LockManagementScreen> {
-  late Future<List<String>> _locksFuture;
-  String? _adminOrg;
+  late Future<List<QueryDocumentSnapshot>> _locksFuture;
 
   @override
   void initState() {
     super.initState();
-    _locksFuture = _initData();
+    _locksFuture = _fetchLocks();
   }
 
-  /// Combined method to fetch the user's organization then fetch the locks.
-  Future<List<String>> _initData() async {
+  Future<List<QueryDocumentSnapshot>> _fetchLocks() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) throw Exception("User not logged in");
+    if (uid == null) throw Exception('User not logged in');
 
-    // 1. Fetch User Org
     final userDoc = await FirebaseFirestore.instance
         .collection('users')
         .doc(uid)
         .get();
 
-    if (!userDoc.exists) throw Exception("User profile not found");
+    final org = (userDoc.data())?['organization'] as String?;
+    if (org == null) return [];
 
-    final userData = userDoc.data() as Map<String, dynamic>;
-    _adminOrg = userData['organization'] as String?;
-
-    if (_adminOrg == null) return [];
-
-    // 2. Fetch Locks based on that Org
-    final lockQuery = await FirebaseFirestore.instance
+    final result = await FirebaseFirestore.instance
         .collection('locks')
-        .where('organization', isEqualTo: _adminOrg)
+        .where('organization', isEqualTo: org)
         .get();
 
-    return lockQuery.docs.map((doc) => doc.id).toList();
+    return result.docs;
+  }
+
+  void _refresh() {
+    final future = _fetchLocks();
+    setState(() {
+      _locksFuture = future;
+    });
   }
 
   @override
@@ -53,65 +52,80 @@ class _LockManagementScreenState extends State<LockManagementScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Lock Management'), elevation: 2),
-      body: FutureBuilder<List<String>>(
-        future: _locksFuture,
-        builder: (context, snapshot) {
-          // State 1: Loading
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          // State 2: Error
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                'Error: ${snapshot.error}',
-                style: const TextStyle(color: Colors.red),
-              ),
-            );
-          }
-
-          // State 3: Success but Empty
-          final locks = snapshot.data ?? [];
-          if (locks.isEmpty) {
-            return const Center(
-              child: Text('No locks found for this organization.'),
-            );
-          }
-
-          // State 4: Data Ready
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: locks.length,
-            separatorBuilder: (context, index) => const Divider(),
-            itemBuilder: (context, index) {
-              final lockId = locks[index];
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: colors.primaryContainer,
-                  child: Icon(Icons.lock, color: colors.primary),
-                ),
-                title: Text('Lock ID: $lockId'),
-                subtitle: Text('Org: $_adminOrg'),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () {
-                  // Navigate to lock details
-                },
-              );
-            },
-          );
+      body: RefreshIndicator(
+        onRefresh: () async {
+          _refresh();
         },
+        child: FutureBuilder<List<QueryDocumentSnapshot>>(
+          future: _locksFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return Center(
+                child: Text(
+                  'Error: ${snapshot.error}',
+                  style: const TextStyle(color: Colors.red),
+                ),
+              );
+            }
+
+            final docs = snapshot.data ?? [];
+            if (docs.isEmpty) {
+              return const Center(
+                child: Text('No locks found for this organization.'),
+              );
+            }
+
+            return ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: docs.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (context, index) => _LockTile(doc: docs[index]),
+            );
+          },
+        ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
+        onPressed: () async {
+          await Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const AddLockScreen()),
+            MaterialPageRoute(builder: (_) => const AddLockScreen()),
           );
+          _refresh();
         },
         backgroundColor: colors.primary,
         child: Icon(Icons.add, color: colors.onPrimary),
       ),
+    );
+  }
+}
+
+// ── Lock Tile ─────────────────────────────────────────────────────────────────
+
+class _LockTile extends StatelessWidget {
+  final QueryDocumentSnapshot doc;
+
+  const _LockTile({required this.doc});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final data = doc.data() as Map<String, dynamic>;
+
+    final name = data['name'] as String? ?? 'Unnamed Lock';
+    final room = data['room'] as String? ?? 'No Room';
+
+    return ListTile(
+      leading: CircleAvatar(
+        backgroundColor: colors.primaryContainer,
+        child: Icon(Icons.lock, color: colors.primary),
+      ),
+      title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Text('Room: $room'),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () {},
     );
   }
 }
