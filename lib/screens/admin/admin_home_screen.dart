@@ -70,6 +70,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     onTap: () => _navigate('/admin-home/lock-management'),
                   ),
                   ListTile(
+                    leading: const Icon(Icons.location_on_outlined),
+                    title: const Text('Location Management'),
+                    onTap: () => _navigate('/admin-home/location-management'),
+                  ),
+                  ListTile(
                     leading: const Icon(Icons.account_circle_outlined),
                     title: const Text('Profile'),
                     onTap: () => _navigate('/profile'),
@@ -147,6 +152,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   title: 'Access Log',
                   icon: Icons.history,
                   route: '/admin-home/access-log',
+                ),
+                const SizedBox(height: 16),
+                _dashboardCard(
+                  context,
+                  title: 'Location Management',
+                  icon: Icons.location_on_outlined,
+                  route: '/admin-home/location-management',
                 ),
               ],
             ),

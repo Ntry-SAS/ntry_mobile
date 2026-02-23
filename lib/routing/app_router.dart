@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/screens/admin/access_log_screen.dart';
 import 'package:ntry_mobile/screens/admin/admin_home_screen.dart';
+import 'package:ntry_mobile/screens/admin/location_management_screen.dart';
 import 'package:ntry_mobile/screens/admin/lock_management_screen.dart';
 import 'package:ntry_mobile/screens/admin/manage_users_screen.dart';
 import 'package:ntry_mobile/screens/auth/login_screen.dart';
@@ -49,7 +50,9 @@ GoRouter buildRouter(AuthService authService) {
       // Approved user — redirect away from auth/pending screens.
       if (location == '/login' ||
           location == '/onboarding' ||
-          location == '/pending') {
+          location == '/pending' ||
+          location == '/'
+          ) {
         return isAdmin ? '/admin-home' : '/home';
       }
 
@@ -132,6 +135,8 @@ GoRouter buildRouter(AuthService authService) {
             path: 'lock-management',
             builder: (context, state) => const LockManagementScreen(),
           ),
+          GoRoute(path: 'location-management',
+          builder: (context, state) => const LocationManagementScreen(),)
         ],
       ),
     ],
