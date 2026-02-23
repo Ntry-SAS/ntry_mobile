@@ -40,14 +40,11 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   Future<void> _unlockDoor(String lockId) async {
     setState(() => _isLoading = true);
     try {
-      await FirebaseFirestore.instance
-          .collection('locks')
-          .doc(lockId)
-          .set({
-            'unlocked': true,
-            'last_unlocked': FieldValue.serverTimestamp(),
-            'status': 'unlocked',
-          }, SetOptions(merge: true));
+      await FirebaseFirestore.instance.collection('locks').doc(lockId).set({
+        'unlocked': true,
+        'last_unlocked': FieldValue.serverTimestamp(),
+        'status': 'unlocked',
+      }, SetOptions(merge: true));
       setState(() {
         _isUnlocked = true;
         _isLoading = false;
@@ -90,7 +87,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
               onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
             const Spacer(),
-            const _ProximityBadge(),
+            lockId == null ? const SizedBox.shrink() : const _ProximityBadge(),
             const SizedBox(height: 28),
             _UnlockButton(
               isUnlocked: _isUnlocked,
