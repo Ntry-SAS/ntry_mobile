@@ -196,7 +196,8 @@ ntry_mobile/
 │   │       ├── admin_home_screen.dart
 │   │       ├── manage_users_screen.dart
 │   │       ├── access_log_screen.dart
-│   │       └── lock_management_screen.dart
+│   │       ├── lock_management_screen.dart
+│   │       └── add_lock_screen.dart
 │   ├── theme/
 │   │   ├── app_colors.dart         # Color palette constants
 │   │   ├── app_theme.dart          # MaterialApp theme definitions
@@ -518,6 +519,7 @@ Screen 2:  Login Screen
                ├── Screen 12: Manage Users (Pending tab + All Users tab)
                ├── Screen 13: Access Logs (full building log)
                └── Screen 14: Lock Management (Force Unlock / Lockdown)
+                       └── Screen 15: Add Lock (name, room, location dropdown, device ID)
 ```
 
 **New user onboarding:** First-time users (no Firestore profile yet) are redirected to the Onboarding screen after login to complete their profile. On submit, `approvalStatus: "pending"` is written for all users. The router then routes them to `/pending`.
@@ -660,6 +662,25 @@ Append-only. Written by M5Stack service account on every access event (success o
 
 ---
 
+**`locations/{locationId}`**
+
+One document per named location within an organization. Locations group one or more locks under shared access policies. Created automatically when an admin adds a lock with a new location name.
+
+```
+{
+  name: string,                      // e.g., "Colony Living Area", "Smith Hall"
+  organization: string,              // org this location belongs to
+  guestPassEnabled: boolean,         // whether residents can issue guest passes for locks at this location
+  guestPassMaxDurationHours: number, // maximum guest pass validity in hours
+  autoRelockSeconds: number,         // seconds before auto-relock after any unlock event (default: 5)
+  createdAt: timestamp
+}
+```
+
+> **Composite index required:** Queries on `(organization, name)` may require a composite Firestore index if sorting is added. Create in Firebase Console → Firestore → Indexes.
+
+---
+
 **`locks/{lockId}`**
 
 One document per physical lock/door.
@@ -668,7 +689,9 @@ One document per physical lock/door.
 {
   name: string,             // e.g., "Room 204 — North Hall"
   room: string,             // short room label displayed in the resident home header (e.g. "Room 204")
-  location: string,
+  location: string,         // display name of the building/area (denormalized from locations/ for easy display)
+  locationId: string,       // reference to locations/{locationId} — use this to look up access policies
+  organization: string,     // org this lock belongs to (used for admin-scoped queries)
   deviceId: string,         // M5Stack device ID registered in Cloud IoT Core
   isLockedDown: boolean,    // if true, all entry methods blocked
   unlocked: boolean,        // live unlock state; written true on unlock, false after 5-second relock
