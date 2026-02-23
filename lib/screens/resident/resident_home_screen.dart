@@ -18,39 +18,18 @@ class ResidentHomeScreen extends StatefulWidget {
 
 class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  late final Future<Map<String, dynamic>?> _userFuture;
-  late final Future<Map<String, dynamic>?> _lockFuture;
+  late final Stream<DocumentSnapshot> _userStream;
   bool _isUnlocked = false;
   bool _isLoading = false;
-  String? _currentLockId;
 
   @override
   void initState() {
     super.initState();
-    _userFuture = _fetchUser();
-    _lockFuture = _fetchLock();
-  }
-
-  Future<Map<String, dynamic>?> _fetchUser() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return null;
-    final doc = await FirebaseFirestore.instance
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    _userStream = FirebaseFirestore.instance
         .collection('users')
-        .doc(user.uid)
-        .get();
-    return doc.exists ? doc.data() : null;
-  }
-
-  Future<Map<String, dynamic>?> _fetchLock() async {
-    final userData = await _userFuture;
-    final lockId = userData?['lock_id'] as String?;
-    if (lockId == null) return null;
-    _currentLockId = lockId;
-    final doc = await FirebaseFirestore.instance
-        .collection('locks')
-        .doc(lockId)
-        .get();
-    return doc.exists ? doc.data() : null;
+        .doc(uid)
+        .snapshots();
   }
 
   void _navigate(String route) {
@@ -58,13 +37,12 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     context.push(route);
   }
 
-  void unlockDoor() async {
-    if (_currentLockId == null) return;
+  Future<void> _unlockDoor(String lockId) async {
     setState(() => _isLoading = true);
     try {
       await FirebaseFirestore.instance
           .collection('locks')
-          .doc(_currentLockId)
+          .doc(lockId)
           .set({
             'unlocked': true,
             'last_unlocked': FieldValue.serverTimestamp(),
@@ -76,7 +54,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
       });
       Future.delayed(const Duration(seconds: 5), () {
         if (mounted) setState(() => _isUnlocked = false);
-        FirebaseFirestore.instance.collection('locks').doc(_currentLockId).set({
+        FirebaseFirestore.instance.collection('locks').doc(lockId).set({
           'unlocked': false,
           'status': 'locked',
         }, SetOptions(merge: true));
@@ -91,54 +69,78 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     }
   }
 
+  Widget _buildScaffold({
+    required String firstName,
+    required String lastName,
+    required String room,
+    required String? lockId,
+  }) {
+    return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: AppColors.black,
+      endDrawer: _Drawer(onNavigate: _navigate),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(
+              firstName: firstName,
+              lastName: lastName,
+              room: room,
+              onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+            ),
+            const Spacer(),
+            const _ProximityBadge(),
+            const SizedBox(height: 28),
+            _UnlockButton(
+              isUnlocked: _isUnlocked,
+              isLoading: _isLoading,
+              onTap: lockId != null ? () => _unlockDoor(lockId) : null,
+            ),
+            const SizedBox(height: 36),
+            _UnlockHint(isUnlocked: _isUnlocked),
+            const Spacer(flex: 2),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Map<String, dynamic>?>(
-      future: _userFuture,
-      builder: (context, userSnapshot) {
-        final userData = userSnapshot.data;
+    return StreamBuilder<DocumentSnapshot>(
+      stream: _userStream,
+      builder: (context, userSnap) {
+        final userData = userSnap.data?.data() as Map<String, dynamic>?;
         final firstName = userData?['first_name'] as String? ?? '';
         final lastName = userData?['last_name'] as String? ?? '';
+        final lockId = userData?['lock_id'] as String?;
 
-        return FutureBuilder<Map<String, dynamic>?>(
-          future: _lockFuture,
-          builder: (context, lockSnapshot) {
-            final room = lockSnapshot.data?['room'] as String? ?? '';
+        // No lock assigned — show the screen with the button disabled.
+        if (lockId == null) {
+          return _buildScaffold(
+            firstName: firstName,
+            lastName: lastName,
+            room: '',
+            lockId: null,
+          );
+        }
 
-            return Scaffold(
-              key: _scaffoldKey,
-              backgroundColor: AppColors.black,
-              endDrawer: _Drawer(onNavigate: _navigate),
-              body: SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Header(
-                      firstName: firstName,
-                      lastName: lastName,
-                      room: room,
-                      onMenuTap: () =>
-                          _scaffoldKey.currentState?.openEndDrawer(),
-                    ),
-                    const Spacer(),
-                    const _ProximityBadge(),
-                    const SizedBox(height: 28),
-                    _UnlockButton(
-                      isUnlocked: _isUnlocked,
-                      isLoading: _isLoading,
-                      onTap:
-                          lockSnapshot.connectionState ==
-                                  ConnectionState.done &&
-                              _currentLockId != null
-                          ? unlockDoor
-                          : null,
-                    ),
-                    const SizedBox(height: 36),
-                    _UnlockHint(isUnlocked: _isUnlocked),
-                    const Spacer(flex: 2),
-                  ],
-                ),
-              ),
+        // Lock assigned — stream the lock doc so room name and status stay fresh.
+        return StreamBuilder<DocumentSnapshot>(
+          stream: FirebaseFirestore.instance
+              .collection('locks')
+              .doc(lockId)
+              .snapshots(),
+          builder: (context, lockSnap) {
+            final lockData = lockSnap.data?.data() as Map<String, dynamic>?;
+            final room = lockData?['room'] as String? ?? '';
+
+            return _buildScaffold(
+              firstName: firstName,
+              lastName: lastName,
+              room: room,
+              lockId: lockId,
             );
           },
         );
