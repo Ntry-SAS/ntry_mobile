@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 
 class AddLockScreen extends StatefulWidget {
   const AddLockScreen({super.key});
@@ -19,7 +20,7 @@ class _AddLockScreenState extends State<AddLockScreen> {
   TextEditingController? _locationFieldController;
 
   String? _adminOrg;
-  List<_LocationOption> _locations = [];
+  List<LocationOption> _locations = [];
   bool _loading = true;
   bool _submitting = false;
   String _locationText = '';
@@ -74,10 +75,7 @@ class _AddLockScreenState extends State<AddLockScreen> {
 
       final locs = locSnap.docs.map((d) {
         final data = d.data();
-        return _LocationOption(
-          id: d.id,
-          name: data['name'] as String? ?? d.id,
-        );
+        return LocationOption(id: d.id, name: data['name'] as String? ?? d.id);
       }).toList()
         ..sort((a, b) => a.name.compareTo(b.name));
 
@@ -103,15 +101,16 @@ class _AddLockScreenState extends State<AddLockScreen> {
       // Use existing location doc if name matches, otherwise create a new one.
       final existingLoc = _locations.firstWhere(
         (l) => l.name.toLowerCase() == locationText.toLowerCase(),
-        orElse: () => const _LocationOption(id: '', name: ''),
+        orElse: () => const LocationOption(id: '', name: ''),
       );
 
       final String locationId;
       if (existingLoc.id.isNotEmpty) {
         locationId = existingLoc.id;
       } else {
-        final newLocRef =
-            await FirebaseFirestore.instance.collection('locations').add({
+        final newLocRef = await FirebaseFirestore.instance
+            .collection('locations')
+            .add({
           'name': locationText,
           'organization': _adminOrg,
           'guestPassEnabled': true,
@@ -133,7 +132,7 @@ class _AddLockScreenState extends State<AddLockScreen> {
         'unlocked': false,
         'status': 'locked',
         'timestamp': FieldValue.serverTimestamp(),
-        'lastEvent': FieldValue.serverTimestamp(),
+        'last_unlocked': null,
       });
 
       if (mounted) Navigator.of(context).pop();
@@ -167,35 +166,25 @@ class _AddLockScreenState extends State<AddLockScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // ── Lock Identity ──────────────────────────────────
-                    const _SectionLabel('Lock Identity'),
+                    const LockSectionLabel('Lock Identity'),
                     const SizedBox(height: 12),
-                    TextFormField(
+                    LockTextField(
                       controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Lock Name',
-                        hintText: 'e.g. Colony A1 — Main Entrance',
-                        prefixIcon: Icon(Icons.label_outline),
-                      ),
-                      textCapitalization: TextCapitalization.words,
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      label: 'Lock Name',
+                      icon: Icons.label_outline,
+                      hintText: 'e.g. Colony A1 — Main Entrance',
                     ),
                     const SizedBox(height: 16),
-                    TextFormField(
+                    LockTextField(
                       controller: _roomController,
-                      decoration: const InputDecoration(
-                        labelText: 'Room',
-                        hintText: 'e.g. Colony A1',
-                        prefixIcon: Icon(Icons.door_front_door_outlined),
-                      ),
-                      textCapitalization: TextCapitalization.words,
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      label: 'Room',
+                      icon: Icons.door_front_door_outlined,
+                      hintText: 'e.g. Colony A1',
                     ),
 
                     // ── Location ───────────────────────────────────────
                     const SizedBox(height: 24),
-                    const _SectionLabel('Location'),
+                    const LockSectionLabel('Location'),
                     const SizedBox(height: 4),
                     Text(
                       'The building or area this lock belongs to (e.g. Smith Hall).',
@@ -205,111 +194,17 @@ class _AddLockScreenState extends State<AddLockScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Autocomplete<_LocationOption>(
-                      optionsBuilder: (textEditingValue) {
-                        if (textEditingValue.text.isEmpty) return _locations;
-                        final q = textEditingValue.text.toLowerCase();
-                        return _locations
-                            .where((l) => l.name.toLowerCase().contains(q));
-                      },
-                      displayStringForOption: (o) => o.name,
-                      onSelected: (option) =>
-                          setState(() => _locationText = option.name),
-                      fieldViewBuilder:
-                          (context, controller, focusNode, onSubmitted) {
-                        _locationFieldController = controller;
-                        return TextFormField(
-                          controller: controller,
-                          focusNode: focusNode,
-                          decoration: const InputDecoration(
-                            labelText: 'Building / Area',
-                            hintText: 'e.g. Colony Living Area, Smith Hall',
-                            prefixIcon: Icon(Icons.apartment_outlined),
-                          ),
-                          textCapitalization: TextCapitalization.words,
-                          onChanged: (v) =>
-                              setState(() => _locationText = v.trim()),
-                          validator: (v) => (v == null || v.trim().isEmpty)
-                              ? 'Required'
-                              : null,
-                        );
-                      },
-                      optionsViewBuilder: (context, onSelected, options) {
-                        return Align(
-                          alignment: Alignment.topLeft,
-                          child: Material(
-                            elevation: 4,
-                            borderRadius: BorderRadius.circular(12),
-                            color: colors.surfaceContainerHighest,
-                            child: ConstrainedBox(
-                              constraints:
-                                  const BoxConstraints(maxHeight: 200),
-                              child: ListView.builder(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 4),
-                                shrinkWrap: true,
-                                itemCount: options.length,
-                                itemBuilder: (context, index) {
-                                  final option = options.elementAt(index);
-                                  return InkWell(
-                                    onTap: () => onSelected(option),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 12,
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            Icons.apartment_outlined,
-                                            size: 16,
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Text(
-                                            option.name,
-                                            style: GoogleFonts.inter(
-                                                fontSize: 14),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                    LocationAutocomplete(
+                      locations: _locations,
+                      onControllerReady: (c) => _locationFieldController = c,
+                      onChanged: (text) =>
+                          setState(() => _locationText = text),
                     ),
-                    if (_isNewLocation) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 14,
-                            color: colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'This will be created as a new location with default settings.',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    if (_isNewLocation) const NewLocationHint(),
 
                     // ── Hardware ───────────────────────────────────────
                     const SizedBox(height: 24),
-                    const _SectionLabel('Hardware'),
+                    const LockSectionLabel('Hardware'),
                     const SizedBox(height: 4),
                     Text(
                       'Enter the M5Stack device ID as registered in Cloud IoT Core.',
@@ -319,15 +214,11 @@ class _AddLockScreenState extends State<AddLockScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
+                    LockTextField(
                       controller: _deviceIdController,
-                      decoration: const InputDecoration(
-                        labelText: 'Device ID',
-                        hintText: 'e.g. m5stack-door-01',
-                        prefixIcon: Icon(Icons.developer_board_outlined),
-                      ),
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      label: 'Device ID',
+                      icon: Icons.developer_board_outlined,
+                      hintText: 'e.g. m5stack-door-01',
                     ),
 
                     // ── Submit ─────────────────────────────────────────
@@ -350,34 +241,6 @@ class _AddLockScreenState extends State<AddLockScreen> {
                 ),
               ),
             ),
-    );
-  }
-}
-
-// ── Data model ────────────────────────────────────────────────────────────────
-
-class _LocationOption {
-  final String id;
-  final String name;
-  const _LocationOption({required this.id, required this.name});
-}
-
-// ── Section label ─────────────────────────────────────────────────────────────
-
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: GoogleFonts.inter(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: Theme.of(context).colorScheme.primary,
-        letterSpacing: 1.0,
-      ),
     );
   }
 }
