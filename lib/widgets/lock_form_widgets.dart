@@ -166,6 +166,16 @@ class LocationAutocomplete extends StatelessWidget {
   }
 }
 
+// ── Initials Helper ───────────────────────────────────────────────────────────
+
+/// Returns up to two uppercase initials from [first] and [last].
+String lockInitials(String first, String last) {
+  final f = first.isNotEmpty ? first[0].toUpperCase() : '';
+  final l = last.isNotEmpty ? last[0].toUpperCase() : '';
+  final combined = '$f$l'.trim();
+  return combined.isNotEmpty ? combined : '?';
+}
+
 // ── New Location Hint ─────────────────────────────────────────────────────────
 
 /// Small info row shown when the typed location doesn't match any existing one.

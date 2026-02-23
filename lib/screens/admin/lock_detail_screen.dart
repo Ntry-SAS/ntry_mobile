@@ -1,8 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:ntry_mobile/theme/app_colors.dart';
+import 'package:ntry_mobile/widgets/lock_access_list.dart';
+import 'package:ntry_mobile/widgets/lock_add_user_sheet.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
+import 'package:ntry_mobile/widgets/lock_status_card.dart';
 
 class LockDetailScreen extends StatefulWidget {
   final String lockId;
@@ -26,7 +27,6 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   late final TextEditingController _deviceIdController;
   TextEditingController? _locationFieldController;
 
-  // Originals for dirty detection
   late String _origName;
   late String _origRoom;
   late String _origLocation;
@@ -47,7 +47,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   bool _saving = false;
   bool _isDirty = false;
 
-  late Future<List<_AccessUser>> _usersFuture;
+  late final Stream<List<LockAccessUser>> _usersStream;
 
   @override
   void initState() {
@@ -69,7 +69,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
     }
 
     _loadLocations();
-    _usersFuture = _fetchUsers();
+    _usersStream = _buildUsersStream();
   }
 
   @override
@@ -112,27 +112,36 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
     if (dirty != _isDirty) setState(() => _isDirty = dirty);
   }
 
-  Future<List<_AccessUser>> _fetchUsers() async {
-    final snap = await FirebaseFirestore.instance
+  Stream<List<LockAccessUser>> _buildUsersStream() {
+    return FirebaseFirestore.instance
         .collection('users')
         .where('lock_id', isEqualTo: widget.lockId)
         .where('approvalStatus', isEqualTo: 'approved')
-        .get();
-
-    return snap.docs.map((doc) {
-      final data = doc.data();
-      return _AccessUser(
-        uid: doc.id,
-        firstName: data['first_name'] as String? ?? '',
-        lastName: data['last_name'] as String? ?? '',
-        email: data['email'] as String? ?? '',
-        role: data['role'] as String? ?? 'resident',
-      );
-    }).toList();
+        .snapshots()
+        .map((snap) => snap.docs.map((doc) {
+              final data = doc.data();
+              return LockAccessUser(
+                uid: doc.id,
+                firstName: data['first_name'] as String? ?? '',
+                lastName: data['last_name'] as String? ?? '',
+                email: data['email'] as String? ?? '',
+                role: data['role'] as String? ?? 'resident',
+              );
+            }).toList());
   }
 
-  void _refreshUsers() {
-    setState(() => _usersFuture = _fetchUsers());
+  Future<void> _showAddUserSheet() async {
+    if (_org == null) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => LockAddUserSheet(
+        lockId: widget.lockId,
+        org: _org!,
+        // Stream handles the UI refresh automatically.
+        onUserAdded: () {},
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -147,7 +156,6 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
     setState(() => _saving = true);
 
     try {
-      // Resolve or create location
       final existingLoc = _locations.firstWhere(
         (l) => l.name.toLowerCase() == locationText.toLowerCase(),
         orElse: () => const LocationOption(id: '', name: ''),
@@ -189,7 +197,6 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
         _origDeviceId = _deviceIdController.text.trim();
         _locationText = locationText;
         setState(() => _isDirty = false);
-
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Lock updated successfully.')),
         );
@@ -229,55 +236,26 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // ── Status Card ────────────────────────────────────
-                      _StatusCard(data: liveData ?? widget.initialData),
+                      LockStatusCard(data: liveData ?? widget.initialData),
                       const SizedBox(height: 24),
-
-                      // ── Edit Details ───────────────────────────────────
                       const LockSectionLabel('Lock Details'),
                       const SizedBox(height: 12),
-                      Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            LockTextField(
-                              controller: _nameController,
-                              label: 'Lock Name',
-                              icon: Icons.label_outline,
-                            ),
-                            const SizedBox(height: 12),
-                            LockTextField(
-                              controller: _roomController,
-                              label: 'Room',
-                              icon: Icons.door_front_door_outlined,
-                            ),
-                            const SizedBox(height: 12),
-                            if (_loadingLocations)
-                              const Center(child: CircularProgressIndicator())
-                            else
-                              LocationAutocomplete(
-                                locations: _locations,
-                                initialValue: _origLocation,
-                                onControllerReady: (c) =>
-                                    _locationFieldController = c,
-                                onChanged: (text) {
-                                  setState(() => _locationText = text);
-                                  _updateDirty();
-                                },
-                              ),
-                            if (_isNewLocation) const NewLocationHint(),
-                            const SizedBox(height: 12),
-                            LockTextField(
-                              controller: _deviceIdController,
-                              label: 'Device ID',
-                              icon: Icons.developer_board_outlined,
-                            ),
-                          ],
-                        ),
+                      _EditForm(
+                        formKey: _formKey,
+                        nameController: _nameController,
+                        roomController: _roomController,
+                        deviceIdController: _deviceIdController,
+                        locations: _locations,
+                        loadingLocations: _loadingLocations,
+                        origLocation: _origLocation,
+                        isNewLocation: _isNewLocation,
+                        onControllerReady: (c) =>
+                            _locationFieldController = c,
+                        onLocationChanged: (text) {
+                          setState(() => _locationText = text);
+                          _updateDirty();
+                        },
                       ),
-
-                      // ── Save Button ────────────────────────────────────
                       AnimatedSize(
                         duration: const Duration(milliseconds: 200),
                         curve: Curves.easeOut,
@@ -301,22 +279,35 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                               )
                             : const SizedBox.shrink(),
                       ),
-
                       const SizedBox(height: 28),
-
-                      // ── Access List ────────────────────────────────────
-                      const LockSectionLabel('Has Access'),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const LockSectionLabel('Has Access'),
+                          TextButton.icon(
+                            onPressed: _showAddUserSheet,
+                            icon: const Icon(
+                                Icons.person_add_outlined, size: 15),
+                            label: const Text('Add'),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              minimumSize: Size.zero,
+                              tapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 12),
                     ],
                   ),
                 ),
               ),
-
-              // Users scroll with the rest of the page
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                sliver: FutureBuilder<List<_AccessUser>>(
-                  future: _usersFuture,
+                sliver: StreamBuilder<List<LockAccessUser>>(
+                  stream: _usersStream,
                   builder: (context, snap) {
                     if (snap.connectionState == ConnectionState.waiting) {
                       return const SliverToBoxAdapter(
@@ -325,15 +316,18 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                     }
                     final users = snap.data ?? [];
                     if (users.isEmpty) {
-                      return SliverToBoxAdapter(child: _EmptyAccess());
+                      return const SliverToBoxAdapter(
+                          child: LockEmptyAccess());
                     }
                     return SliverList.separated(
                       itemCount: users.length,
                       separatorBuilder: (_, _) =>
                           const SizedBox(height: 8),
-                      itemBuilder: (context, index) => _AccessUserTile(
+                      itemBuilder: (context, index) =>
+                          LockAccessUserTile(
                         user: users[index],
-                        onRevoked: _refreshUsers,
+                        // Stream handles the UI refresh automatically.
+                        onRemove: () {},
                       ),
                     );
                   },
@@ -347,357 +341,71 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   }
 }
 
-// ── Status Card ───────────────────────────────────────────────────────────────
+// ── Edit Form ─────────────────────────────────────────────────────────────────
+// Extracted so the build method stays readable.
 
-class _StatusCard extends StatelessWidget {
-  final Map<String, dynamic> data;
-  const _StatusCard({required this.data});
+class _EditForm extends StatelessWidget {
+  final GlobalKey<FormState> formKey;
+  final TextEditingController nameController;
+  final TextEditingController roomController;
+  final TextEditingController deviceIdController;
+  final List<LocationOption> locations;
+  final bool loadingLocations;
+  final String origLocation;
+  final bool isNewLocation;
+  final void Function(TextEditingController) onControllerReady;
+  final ValueChanged<String> onLocationChanged;
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
-    final status = data['status'] as String? ?? 'locked';
-    final isLockedDown = data['isLockedDown'] as bool? ?? false;
-    // `last_unlocked` is written by the device each time the door opens.
-    final lastUnlocked = data['last_unlocked'] as Timestamp?;
-    final isUnlocked = status == 'unlocked';
-
-    final statusColor = isLockedDown
-        ? colors.error
-        : isUnlocked
-            ? AppColors.accent
-            : colors.onSurfaceVariant;
-
-    final statusLabel = isLockedDown
-        ? 'Locked Down'
-        : isUnlocked
-            ? 'Unlocked'
-            : 'Locked';
-
-    final statusIcon = isLockedDown
-        ? Icons.lock_clock_outlined
-        : isUnlocked
-            ? Icons.lock_open_outlined
-            : Icons.lock_outline;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: statusColor.withAlpha(80), width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: statusColor.withAlpha(25),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(statusIcon, color: statusColor, size: 28),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: statusColor.withAlpha(25),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    statusLabel,
-                    style: GoogleFonts.inter(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: statusColor,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.history_outlined,
-                      size: 13,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      lastUnlocked != null
-                          ? 'Last opened ${_formatRelative(lastUnlocked.toDate())}'
-                          : 'Never opened',
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                if (isLockedDown) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded,
-                          size: 13, color: colors.error),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Lockdown is active',
-                        style: GoogleFonts.inter(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: colors.error,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Access User Tile ──────────────────────────────────────────────────────────
-
-class _AccessUserTile extends StatelessWidget {
-  final _AccessUser user;
-  final VoidCallback onRevoked;
-
-  const _AccessUserTile({required this.user, required this.onRevoked});
-
-  Future<void> _revokeAccess(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Revoke Access'),
-        content: Text(
-          'Remove access for ${user.firstName} ${user.lastName}?\n'
-          'They will no longer be able to open this lock.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: const Text('Revoke'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && context.mounted) {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .update({'lock_id': FieldValue.delete()});
-      onRevoked();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final initials = _initials(user.firstName, user.lastName);
-    final isAdmin = user.role == 'admin';
-
-    return Container(
-      padding:
-          const EdgeInsets.only(left: 14, top: 10, bottom: 10, right: 4),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: colors.primaryContainer.withAlpha(60),
-            child: Text(
-              initials,
-              style: GoogleFonts.inter(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: colors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${user.firstName} ${user.lastName}'.trim(),
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  user.email,
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: isAdmin
-                  ? colors.primaryContainer.withAlpha(50)
-                  : AppColors.elevated,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isAdmin
-                    ? colors.primary.withAlpha(60)
-                    : AppColors.border,
-              ),
-            ),
-            child: Text(
-              isAdmin ? 'Admin' : 'Resident',
-              style: GoogleFonts.inter(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: isAdmin
-                    ? colors.primary
-                    : colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'revoke') _revokeAccess(context);
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'revoke',
-                child: Row(
-                  children: [
-                    Icon(Icons.remove_circle_outline,
-                        size: 18, color: colors.error),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Revoke Access',
-                      style: GoogleFonts.inter(
-                          color: colors.error, fontSize: 14),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            icon: Icon(Icons.more_vert,
-                size: 20, color: colors.onSurfaceVariant),
-            padding: EdgeInsets.zero,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Empty Access ──────────────────────────────────────────────────────────────
-
-class _EmptyAccess extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.group_off_outlined,
-              size: 32, color: colors.onSurfaceVariant),
-          const SizedBox(height: 8),
-          Text(
-            'No users assigned to this lock.',
-            style: GoogleFonts.inter(
-              fontSize: 13,
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Data Model ────────────────────────────────────────────────────────────────
-
-class _AccessUser {
-  final String uid;
-  final String firstName;
-  final String lastName;
-  final String email;
-  final String role;
-
-  const _AccessUser({
-    required this.uid,
-    required this.firstName,
-    required this.lastName,
-    required this.email,
-    required this.role,
+  const _EditForm({
+    required this.formKey,
+    required this.nameController,
+    required this.roomController,
+    required this.deviceIdController,
+    required this.locations,
+    required this.loadingLocations,
+    required this.origLocation,
+    required this.isNewLocation,
+    required this.onControllerReady,
+    required this.onLocationChanged,
   });
-}
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-String _initials(String first, String last) {
-  final f = first.isNotEmpty ? first[0].toUpperCase() : '';
-  final l = last.isNotEmpty ? last[0].toUpperCase() : '';
-  final combined = '$f$l'.trim();
-  return combined.isNotEmpty ? combined : '?';
-}
-
-String _formatRelative(DateTime dt) {
-  final now = DateTime.now();
-  final diff = now.difference(dt.toLocal());
-
-  if (diff.inSeconds < 60) return 'just now';
-  if (diff.inMinutes < 60) {
-    final m = diff.inMinutes;
-    return '$m ${m == 1 ? 'minute' : 'minutes'} ago';
+  @override
+  Widget build(BuildContext context) {
+    return Form(
+      key: formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LockTextField(
+            controller: nameController,
+            label: 'Lock Name',
+            icon: Icons.label_outline,
+          ),
+          const SizedBox(height: 12),
+          LockTextField(
+            controller: roomController,
+            label: 'Room',
+            icon: Icons.door_front_door_outlined,
+          ),
+          const SizedBox(height: 12),
+          if (loadingLocations)
+            const Center(child: CircularProgressIndicator())
+          else
+            LocationAutocomplete(
+              locations: locations,
+              initialValue: origLocation,
+              onControllerReady: onControllerReady,
+              onChanged: onLocationChanged,
+            ),
+          if (isNewLocation) const NewLocationHint(),
+          const SizedBox(height: 12),
+          LockTextField(
+            controller: deviceIdController,
+            label: 'Device ID',
+            icon: Icons.developer_board_outlined,
+          ),
+        ],
+      ),
+    );
   }
-  if (diff.inHours < 24) {
-    final h = diff.inHours;
-    return '$h ${h == 1 ? 'hour' : 'hours'} ago';
-  }
-  if (diff.inDays == 1) return 'yesterday';
-  if (diff.inDays < 7) return '${diff.inDays} days ago';
-
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  final local = dt.toLocal();
-  final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
-  final minute = local.minute.toString().padLeft(2, '0');
-  final period = local.hour >= 12 ? 'PM' : 'AM';
-  return '${months[local.month - 1]} ${local.day} at $hour:$minute $period';
 }
