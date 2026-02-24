@@ -9,14 +9,8 @@ class DBHelper {
     required String initTime,
     required String passkey,
   }) async {
-      await _firestore
-          .collection('locks')
-          .doc(lockId)
-          .collection('guests')
-          .add({
-        'name': name,
-        'initTime': initTime,
-        'passkey': passkey,
-      });
+    await _firestore.collection('locks').doc(lockId).collection('guests').add({
+      'guest': {'name': name, 'initTime': initTime, 'passkey': passkey},
+    });
   }
 }
