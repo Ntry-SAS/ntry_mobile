@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/screens/admin/add_lock_screen.dart';
 import 'package:ntry_mobile/screens/admin/lock_detail_screen.dart';
 
@@ -21,29 +22,15 @@ class _LockManagementScreenState extends State<LockManagementScreen> {
   }
 
   Future<List<QueryDocumentSnapshot>> _fetchLocks() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) throw Exception('User not logged in');
-
-    final userDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .get();
-
-    final org = (userDoc.data())?['organization'] as String?;
+    final org = authServiceInstance.organization;
     if (org == null) return [];
-
-    final result = await FirebaseFirestore.instance
-        .collection('locks')
-        .where('organization', isEqualTo: org)
-        .get();
-
+    final result = await LockHelper().getByOrg(org);
     return result.docs;
   }
 
   void _refresh() {
-    final future = _fetchLocks();
     setState(() {
-      _locksFuture = future;
+      _locksFuture = _fetchLocks();
     });
   }
 

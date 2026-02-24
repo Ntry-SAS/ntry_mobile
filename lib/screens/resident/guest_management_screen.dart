@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 
@@ -15,14 +16,6 @@ class GuestManagementScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    print('lockID: $lockId');
-
-    final guestsStream = FirebaseFirestore.instance
-        .collection('locks')
-        .doc(lockId)
-        .collection('guests')
-        .snapshots();
-
     return Scaffold(
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.accent,
@@ -39,10 +32,10 @@ class GuestManagementScreen extends StatelessWidget {
       backgroundColor: AppColors.black,
       appBar: AppBar(
         backgroundColor: AppColors.surface,
-        title: const Text("Guests"),
+        title: const Text('Guests'),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: guestsStream,
+        stream: GuestHelper().streamGuests(lockId),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -51,7 +44,7 @@ class GuestManagementScreen extends StatelessWidget {
           if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
             return Center(
               child: Text(
-                "No guests found",
+                'No guests found',
                 style: TextStyle(
                   color: AppColors.subtle,
                   fontSize: 16,
@@ -66,12 +59,11 @@ class GuestManagementScreen extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             itemCount: guests.length,
             itemBuilder: (context, index) {
-              final data =
-                  guests[index].data() as Map<String, dynamic>;
+              final data = guests[index].data() as Map<String, dynamic>;
 
-              final name = data['Name'] ?? "N/A";
-              final passkey = data['Passkey'] ?? "N/A";
-              final initTime = data['InitTime'] ?? "";
+              final name = data['name'] as String? ?? 'N/A';
+              final passkey = data['passkey'] as String? ?? 'N/A';
+              final initTime = data['initTime'] as String? ?? '';
 
               DateTime? endTime;
               if (initTime.isNotEmpty) {
@@ -99,7 +91,7 @@ class GuestManagementScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      "Passkey: $passkey",
+                      'Passkey: $passkey',
                       style: const TextStyle(
                         color: AppColors.accent,
                         fontSize: 16,
@@ -108,8 +100,8 @@ class GuestManagementScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       endTime != null
-                          ? "Pass Ends: ${endTime.toLocal()}"
-                          : "Invalid time",
+                          ? 'Pass Ends: ${endTime.toLocal()}'
+                          : 'Invalid time',
                       style: const TextStyle(
                         color: AppColors.subtle,
                         fontSize: 14,

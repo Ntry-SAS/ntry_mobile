@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
+import 'package:ntry_mobile/database/user_helper.dart';
 import 'package:ntry_mobile/widgets/search_picker_sheet.dart';
 
 class ManageUsersScreen extends StatefulWidget {
@@ -14,14 +16,11 @@ class ManageUsersScreen extends StatefulWidget {
 class _ManageUsersScreenState extends State<ManageUsersScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String? _adminOrg;
-  bool _loadingOrg = true;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _fetchAdminOrg();
   }
 
   @override
@@ -30,29 +29,10 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
     super.dispose();
   }
 
-  Future<void> _fetchAdminOrg() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) {
-      setState(() => _loadingOrg = false);
-      return;
-    }
-    final doc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .get();
-    if (doc.exists) {
-      final data = doc.data() as Map<String, dynamic>;
-      setState(() {
-        _adminOrg = data['organization'] as String?;
-        _loadingOrg = false;
-      });
-    } else {
-      setState(() => _loadingOrg = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final adminOrg = authServiceInstance.organization;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Manage Users'),
@@ -64,15 +44,13 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
           ],
         ),
       ),
-      body: _loadingOrg
-          ? const Center(child: CircularProgressIndicator())
-          : _adminOrg == null
+      body: adminOrg == null
           ? const Center(child: Text('Unable to load organization.'))
           : TabBarView(
               controller: _tabController,
               children: [
-                _PendingTab(adminOrg: _adminOrg!),
-                _AllUsersTab(adminOrg: _adminOrg!),
+                _PendingTab(adminOrg: adminOrg),
+                _AllUsersTab(adminOrg: adminOrg),
               ],
             ),
     );
@@ -88,11 +66,7 @@ class _PendingTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .where('organization', isEqualTo: adminOrg)
-          .where('approvalStatus', isEqualTo: 'pending')
-          .snapshots(),
+      stream: UserHelper().streamUsersByOrg(adminOrg, approvalStatus: 'pending'),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -113,7 +87,12 @@ class _PendingTab extends StatelessWidget {
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final data = docs[index].data() as Map<String, dynamic>;
-            return _UserCard(uid: docs[index].id, data: data, isPending: true);
+            return _UserCard(
+              uid: docs[index].id,
+              data: data,
+              isPending: true,
+              org: adminOrg,
+            );
           },
         );
       },
@@ -130,11 +109,7 @@ class _AllUsersTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .where('organization', isEqualTo: adminOrg)
-          .where('approvalStatus', isEqualTo: 'approved')
-          .snapshots(),
+      stream: UserHelper().streamUsersByOrg(adminOrg, approvalStatus: 'approved'),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
@@ -155,7 +130,12 @@ class _AllUsersTab extends StatelessWidget {
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final data = docs[index].data() as Map<String, dynamic>;
-            return _UserCard(uid: docs[index].id, data: data, isPending: false);
+            return _UserCard(
+              uid: docs[index].id,
+              data: data,
+              isPending: false,
+              org: adminOrg,
+            );
           },
         );
       },
@@ -169,11 +149,13 @@ class _UserCard extends StatelessWidget {
   final String uid;
   final Map<String, dynamic> data;
   final bool isPending;
+  final String org;
 
   const _UserCard({
     required this.uid,
     required this.data,
     required this.isPending,
+    required this.org,
   });
 
   String _formatDate(dynamic ts) {
@@ -186,7 +168,7 @@ class _UserCard extends StatelessWidget {
   }
 
   Future<List<PickerOption>> _fetchLocks() async {
-    final snap = await FirebaseFirestore.instance.collection('locks').get();
+    final snap = await LockHelper().getByOrg(org);
     return snap.docs.map((doc) {
       final d = doc.data();
       final name = d['name'] as String? ?? doc.id;
@@ -213,15 +195,10 @@ class _UserCard extends StatelessWidget {
         ),
       );
       if (selected != null && context.mounted) {
-        await FirebaseFirestore.instance.collection('users').doc(uid).update({
-          'approvalStatus': 'approved',
-          'lock_id': selected.id,
-        });
+        await UserHelper().updateApproval(uid, 'approved', lockId: selected.id);
       }
     } else {
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
-        'approvalStatus': 'approved',
-      });
+      await UserHelper().updateApproval(uid, 'approved');
     }
   }
 
@@ -247,9 +224,7 @@ class _UserCard extends StatelessWidget {
       ),
     );
     if (confirmed == true && context.mounted) {
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
-        'approvalStatus': 'denied',
-      });
+      await UserHelper().updateApproval(uid, 'denied');
     }
   }
 
@@ -301,10 +276,8 @@ class _UserCard extends StatelessWidget {
                                   ),
                                 );
                                 if (selected != null && context.mounted) {
-                                  await FirebaseFirestore.instance
-                                      .collection('users')
-                                      .doc(uid)
-                                      .update({'lock_id': selected.id});
+                                  await UserHelper()
+                                      .assignLock(uid, selected.id);
                                 }
                               },
                             ),

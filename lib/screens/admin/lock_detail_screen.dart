@@ -1,5 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:ntry_mobile/database/location_helper.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
+import 'package:ntry_mobile/database/user_helper.dart';
 import 'package:ntry_mobile/widgets/lock_access_list.dart';
 import 'package:ntry_mobile/widgets/lock_add_user_sheet.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
@@ -85,11 +88,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
       setState(() => _loadingLocations = false);
       return;
     }
-    final snap = await FirebaseFirestore.instance
-        .collection('locations')
-        .where('organization', isEqualTo: _org)
-        .get();
-
+    final snap = await LocationHelper().getByOrg(_org!);
     final locs = snap.docs.map((d) {
       final data = d.data();
       return LocationOption(id: d.id, name: data['name'] as String? ?? d.id);
@@ -113,11 +112,8 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   }
 
   Stream<List<LockAccessUser>> _buildUsersStream() {
-    return FirebaseFirestore.instance
-        .collection('users')
-        .where('lock_id', isEqualTo: widget.lockId)
-        .where('approvalStatus', isEqualTo: 'approved')
-        .snapshots()
+    return UserHelper()
+        .streamUsersByLock(widget.lockId)
         .map((snap) => snap.docs.map((doc) {
               final data = doc.data();
               return LockAccessUser(
@@ -138,7 +134,6 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
       builder: (_) => LockAddUserSheet(
         lockId: widget.lockId,
         org: _org!,
-        // Stream handles the UI refresh automatically.
         onUserAdded: () {},
       ),
     );
@@ -165,9 +160,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
       if (existingLoc.id.isNotEmpty) {
         locationId = existingLoc.id;
       } else {
-        final ref = await FirebaseFirestore.instance
-            .collection('locations')
-            .add({
+        final ref = await LocationHelper().create({
           'name': locationText,
           'organization': _org,
           'guestPassEnabled': true,
@@ -179,10 +172,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
         _locations.add(LocationOption(id: locationId, name: locationText));
       }
 
-      await FirebaseFirestore.instance
-          .collection('locks')
-          .doc(widget.lockId)
-          .update({
+      await LockHelper().update(widget.lockId, {
         'name': _nameController.text.trim(),
         'room': _roomController.text.trim(),
         'location': locationText,
@@ -220,10 +210,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Lock Details')),
       body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('locks')
-            .doc(widget.lockId)
-            .snapshots(),
+        stream: LockHelper().stream(widget.lockId),
         builder: (context, snapshot) {
           final liveData =
               snapshot.data?.data() as Map<String, dynamic>?;
@@ -326,7 +313,6 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                       itemBuilder: (context, index) =>
                           LockAccessUserTile(
                         user: users[index],
-                        // Stream handles the UI refresh automatically.
                         onRemove: () {},
                       ),
                     );
@@ -342,7 +328,6 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
 }
 
 // ── Edit Form ─────────────────────────────────────────────────────────────────
-// Extracted so the build method stays readable.
 
 class _EditForm extends StatelessWidget {
   final GlobalKey<FormState> formKey;

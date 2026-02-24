@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:ntry_mobile/database/location_helper.dart';
 import 'package:ntry_mobile/widgets/location_form_widgets.dart';
 
 class AddLocationScreen extends StatefulWidget {
@@ -30,7 +31,7 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
     setState(() => _submitting = true);
 
     try {
-      await FirebaseFirestore.instance.collection('locations').add({
+      await LocationHelper().create({
         'name': _nameController.text.trim(),
         'organization': widget.organization,
         'guestPassEnabled': _guestPassEnabled,

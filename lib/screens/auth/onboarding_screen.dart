@@ -1,8 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/user_helper.dart';
 import 'package:ntry_mobile/widgets/search_picker_sheet.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -35,10 +35,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _isLoading = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = authServiceInstance.currentUser;
       if (user == null) throw Exception('No authenticated user');
 
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+      await UserHelper().setUserProfile(user.uid, {
         'first_name': _firstNameController.text.trim(),
         'last_name': _lastNameController.text.trim(),
         'email': user.email,
