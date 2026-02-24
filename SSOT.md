@@ -181,13 +181,13 @@ ntry_mobile/
 │   │   ├── splash_screen.dart
 │   │   ├── auth/
 │   │   │   ├── login_screen.dart
-│   │   │   └── onboarding_screen.dart
+│   │   │   ├── onboarding_screen.dart
+│   │   │   └── pending_approval_screen.dart
 │   │   ├── guest/
 │   │   │   ├── guest_code_screen.dart
 │   │   │   └── guest_qr_screen.dart
 │   │   ├── resident/
 │   │   │   ├── resident_home_screen.dart
-│   │   │   ├── pending_approval_screen.dart
 │   │   │   ├── activity_screen.dart
 │   │   │   ├── guest_management_screen.dart
 │   │   │   ├── device_settings_screen.dart
@@ -197,7 +197,18 @@ ntry_mobile/
 │   │       ├── manage_users_screen.dart
 │   │       ├── access_log_screen.dart
 │   │       ├── lock_management_screen.dart
-│   │       └── add_lock_screen.dart
+│   │       ├── add_lock_screen.dart
+│   │       ├── lock_detail_screen.dart
+│   │       ├── location_management_screen.dart
+│   │       ├── add_location_screen.dart
+│   │       └── location_detail_screen.dart
+│   ├── widgets/
+│   │   ├── lock_form_widgets.dart      # Shared form primitives for lock add/edit
+│   │   ├── location_form_widgets.dart  # Shared form primitives for location add/edit
+│   │   ├── lock_status_card.dart       # Live lock status display card
+│   │   ├── lock_access_list.dart       # User access list + remove tile
+│   │   ├── lock_add_user_sheet.dart    # Bottom sheet to assign a user to a lock
+│   │   └── search_picker_sheet.dart    # Generic searchable bottom-sheet picker
 │   ├── theme/
 │   │   ├── app_colors.dart         # Color palette constants
 │   │   ├── app_theme.dart          # MaterialApp theme definitions
@@ -492,7 +503,7 @@ OTA updates: The `ota_updater.py` module handles over-the-air firmware updates v
 
 ### 10.1 Screen Map & Navigation
 
-The app has 13 screens split across three user personas. Role-based routing is handled by GoRouter — immediately after Firebase Auth resolves, the router reads the user's `role` from Firestore and redirects to the appropriate entry screen.
+The app has 19 screens split across three user personas. Role-based routing is handled by GoRouter — immediately after Firebase Auth resolves, the router reads the user's `role` from Firestore and redirects to the appropriate entry screen.
 
 ```
 Screen 1:  Splash Screen
@@ -518,8 +529,12 @@ Screen 2:  Login Screen
            Screen 11: Admin Home Dashboard (live pending-approval badge)
                ├── Screen 12: Manage Users (Pending tab + All Users tab)
                ├── Screen 13: Access Logs (full building log)
-               └── Screen 14: Lock Management (Force Unlock / Lockdown)
-                       └── Screen 15: Add Lock (name, room, location dropdown, device ID)
+               ├── Screen 14: Lock Management (Force Unlock / Lockdown)
+               │       ├── Screen 15: Add Lock (name, room, location dropdown, device ID)
+               │       └── Screen 16: Lock Detail (edit lock fields, manage user access)
+               └── Screen 17: Location Management (list of org locations)
+                       ├── Screen 18: Add Location (name, guest pass settings)
+                       └── Screen 19: Location Detail (edit name, guest pass settings)
 ```
 
 **New user onboarding:** First-time users (no Firestore profile yet) are redirected to the Onboarding screen after login to complete their profile. On submit, `approvalStatus: "pending"` is written for all users. The router then routes them to `/pending`.
@@ -664,7 +679,7 @@ Append-only. Written by M5Stack service account on every access event (success o
 
 **`locations/{locationId}`**
 
-One document per named location within an organization. Locations group one or more locks under shared access policies. Created automatically when an admin adds a lock with a new location name.
+One document per named location within an organization. Locations group one or more locks under shared access policies. Created via Location Management → Add Location, or automatically when an admin adds a lock with a new location name.
 
 ```
 {
@@ -672,10 +687,11 @@ One document per named location within an organization. Locations group one or m
   organization: string,              // org this location belongs to
   guestPassEnabled: boolean,         // whether residents can issue guest passes for locks at this location
   guestPassMaxDurationHours: number, // maximum guest pass validity in hours
-  autoRelockSeconds: number,         // seconds before auto-relock after any unlock event (default: 5)
   createdAt: timestamp
 }
 ```
+
+> **Auto-relock delay** is hardware-managed (configured in `firmware/config.py` on the M5Stack). It is not stored in Firestore and is not configurable from the admin UI.
 
 > **Composite index required:** Queries on `(organization, name)` may require a composite Firestore index if sorting is added. Create in Firebase Console → Firestore → Indexes.
 
@@ -1055,4 +1071,4 @@ As an alternative to BLE proximity, a resident could tap their NFC-enabled phone
 
 ---
 
-*Last updated: Sprint 3 - 2/20/26 | Source of truth for all Ntry development decisions. When in doubt, come back here.*
+*Last updated: Sprint 3 - 2/23/26*
