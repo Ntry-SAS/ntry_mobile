@@ -109,7 +109,7 @@ GoRouter buildRouter(AuthService authService) {
           ),
           GoRoute(
             path: 'guests',
-            builder: (context, state) => const GuestManagementScreen(),
+            builder: (context, state) => GuestManagementScreen(lockId: authService.lockID ?? 'noLockFound',),
           ),
           GoRoute(
             path: 'settings',

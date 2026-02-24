@@ -17,6 +17,7 @@ class AuthService extends ChangeNotifier {
   bool _isInitialized = false;
   String? _role;
   String? _approvalStatus;
+  String? _lockID;
 
   StreamSubscription<User?>? _authSub;
 
@@ -28,6 +29,7 @@ class AuthService extends ChangeNotifier {
   String? get role => _role;
   bool get isAdmin => _role == 'admin';
   bool get isResident => _role == 'resident';
+  String? get lockID => _lockID;
   String? get approvalStatus => _approvalStatus;
   // null approvalStatus means the field wasn't written yet (legacy users) → treat as approved
   bool get isPendingApproval => _approvalStatus != null && _approvalStatus != 'approved';
@@ -46,6 +48,7 @@ class AuthService extends ChangeNotifier {
         _hasProfile = false;
         _role = null;
         _approvalStatus = null;
+        _lockID = null;
       }
     } else {
       _hasProfile = false;
@@ -64,6 +67,7 @@ class AuthService extends ChangeNotifier {
   if (doc.exists) {
     final data = doc.data() as Map<String, dynamic>;
     _role = data['role'] as String?;
+    _lockID = data['lock_id'] as String?;
     _approvalStatus = data['approvalStatus'] as String?;
   } else {
     _role = null;
