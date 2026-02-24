@@ -34,6 +34,7 @@
     - 10.2 [BLE Advertising (Phone Side)](#102-ble-advertising-phone-side)
     - 10.3 [Biometric Lock](#103-biometric-lock)
     - 10.4 [UI Design Reference](#104-ui-design-reference)
+    - 10.5 [Data Layer & State Management](#105-data-layer--state-management)
 11. [Database Schema — Cloud Firestore](#11-database-schema--cloud-firestore)
 12. [Environment Variables & Secrets](#12-environment-variables--secrets)
 13. [Setup & Installation](#13-setup--installation)
@@ -172,9 +173,17 @@ Each repository follows the same branching strategy (`main` → `staging` → fe
 ```
 ntry_mobile/
 ├── lib/
-│   ├── main.dart                   # App entry point, Firebase init, theme setup
+│   ├── main.dart                   # App entry point, Firebase init, singletons
 │   ├── auth/
-│   │   └── auth_service.dart       # Firebase auth wrapper (email + Google Sign-In)
+│   │   └── auth_service.dart       # Firebase auth wrapper — also caches firstName, lastName, organization
+│   ├── database/                   # Firestore helpers — one class per collection
+│   │   ├── user_helper.dart        # CRUD + stream ops for users/
+│   │   ├── lock_helper.dart        # CRUD + stream ops for locks/; unlock() / relock()
+│   │   ├── location_helper.dart    # CRUD + stream ops for locations/
+│   │   └── guest_helper.dart       # CRUD + stream ops for locks/{id}/guests subcollection
+│   ├── providers/                  # Live-streaming ChangeNotifiers (global singletons)
+│   │   ├── user_provider.dart      # Streams users/{uid} → exposes all profile fields
+│   │   └── lock_provider.dart      # Streams locks/{lockId} → exposes room, status, unlocked
 │   ├── routing/
 │   │   └── app_router.dart         # GoRouter config with role-based redirects
 │   ├── screens/
@@ -589,6 +598,59 @@ The Figma file contains both UI (visual design) and UX (clickable transitions be
 
 ---
 
+### 10.5 Data Layer & State Management
+
+All Firestore access is routed through **helper classes** (one per collection) and **provider singletons**. Screens must not call `FirebaseFirestore.instance` directly.
+
+#### Database Helpers (`lib/database/`)
+
+Each helper is an instantiable class with a `final _firestore = FirebaseFirestore.instance` field and typed instance methods. Instantiate as needed — they hold no mutable state.
+
+| Helper | Collection | Key Methods |
+|---|---|---|
+| `UserHelper` | `users/` | `getUser`, `streamUser`, `setUserProfile`, `updateUser`, `streamUsersByOrg`, `getUsersByOrg`, `streamUsersByLock`, `updateApproval`, `assignLock` |
+| `LockHelper` | `locks/` | `stream`, `getByOrg`, `create`, `update`, `unlock`, `relock` |
+| `LocationHelper` | `locations/` | `streamByOrg`, `getByOrg`, `create`, `update` |
+| `GuestHelper` | `locks/{id}/guests` | `streamGuests`, `createGuest`, `deleteGuest` |
+
+**Rule:** If a screen needs a one-time read, call `getXxx()`. If it needs to react to live changes, call `streamXxx()` and wrap in a `StreamBuilder`.
+
+#### Providers (`lib/providers/`)
+
+Providers are global `ChangeNotifier` singletons initialized in `main.dart` (after `authServiceInstance`). They stream live Firestore data and expose fields synchronously to the widget tree.
+
+| Singleton | Listens to | Exposes |
+|---|---|---|
+| `userProviderInstance` | `authServiceInstance` → `users/{uid}` | `firstName`, `lastName`, `organization`, `lockId`, `role`, `approvalStatus`, `displayName` |
+| `lockProviderInstance` | `userProviderInstance.lockId` → `locks/{lockId}` | `room`, `name`, `status`, `unlocked`, `isLockedDown` |
+
+**Initialization order** (must match `main.dart`):
+```dart
+authServiceInstance = AuthService();      // 1. Auth (no deps)
+userProviderInstance = UserProvider();    // 2. User (depends on auth)
+lockProviderInstance = LockProvider();    // 3. Lock (depends on user)
+themeNotifierInstance = ThemeNotifier();  // 4. Theme (no deps)
+```
+
+**Usage in widgets:**
+```dart
+// Single provider
+ListenableBuilder(
+  listenable: userProviderInstance,
+  builder: (context, _) => Text(userProviderInstance.displayName ?? ''),
+)
+
+// Multiple providers
+ListenableBuilder(
+  listenable: Listenable.merge([userProviderInstance, lockProviderInstance]),
+  builder: (context, _) { ... },
+)
+```
+
+**AuthService cached fields:** `authServiceInstance` also caches `firstName`, `lastName`, and `organization` (populated in `_checkProfile()` from Firestore). Use these for synchronous reads in admin screens where the full `UserProvider` stream is not needed.
+
+---
+
 ## 11. Database Schema — Cloud Firestore
 
 Firestore is a document-based NoSQL database. Documents live inside collections. Here is the full schema.
@@ -729,6 +791,22 @@ Used for app → M5Stack communication. M5Stack listens in real time and deletes
   requestedAt: timestamp
 }
 ```
+
+---
+
+**`locks/{lockId}/guests/{guestId}`** (subcollection)
+
+One document per active guest pass associated with a specific lock. Written by `GuestHelper.createGuest()`, read via `GuestHelper.streamGuests()`. Fields are flat and lowercase.
+
+```
+{
+  name: string,       // visitor's name as entered by the resident
+  passkey: string,    // one-time code the visitor enters to view the QR
+  initTime: string    // ISO 8601 datetime string; pass expires initTime + 2 hours
+}
+```
+
+> **Field naming:** All three fields are flat and lowercase — `name`, `passkey`, `initTime`. Do not use nested objects or capitalized keys.
 
 ---
 
