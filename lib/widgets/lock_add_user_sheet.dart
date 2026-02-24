@@ -1,6 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/database/user_helper.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 
 class LockAddUserSheet extends StatefulWidget {
@@ -42,12 +42,11 @@ class _LockAddUserSheetState extends State<LockAddUserSheet> {
   }
 
   Future<List<_Candidate>> _loadCandidates() async {
-    final snap = await FirebaseFirestore.instance
-        .collection('users')
-        .where('organization', isEqualTo: widget.org)
-        .where('approvalStatus', isEqualTo: 'approved')
-        .where('role', isEqualTo: 'resident')
-        .get();
+    final snap = await UserHelper().getUsersByOrg(
+      widget.org,
+      approvalStatus: 'approved',
+      role: 'resident',
+    );
 
     return snap.docs
         .map((doc) {
@@ -77,10 +76,7 @@ class _LockAddUserSheetState extends State<LockAddUserSheet> {
   Future<void> _assign(_Candidate user) async {
     setState(() => _assigningUid = user.uid);
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .update({'lock_id': widget.lockId});
+      await UserHelper().assignLock(user.uid, widget.lockId);
       widget.onUserAdded();
       if (mounted) Navigator.of(context).pop();
     } catch (e) {

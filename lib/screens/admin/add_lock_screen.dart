@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/location_helper.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 
 class AddLockScreen extends StatefulWidget {
@@ -19,7 +21,6 @@ class _AddLockScreenState extends State<AddLockScreen> {
 
   TextEditingController? _locationFieldController;
 
-  String? _adminOrg;
   List<LocationOption> _locations = [];
   bool _loading = true;
   bool _submitting = false;
@@ -35,7 +36,7 @@ class _AddLockScreenState extends State<AddLockScreen> {
   @override
   void initState() {
     super.initState();
-    _loadOrgAndLocations();
+    _loadLocations();
   }
 
   @override
@@ -46,51 +47,31 @@ class _AddLockScreenState extends State<AddLockScreen> {
     super.dispose();
   }
 
-  Future<void> _loadOrgAndLocations() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) {
+  Future<void> _loadLocations() async {
+    final org = authServiceInstance.organization;
+    if (org == null) {
       setState(() => _loading = false);
       return;
     }
 
-    final userDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .get();
+    final locSnap = await LocationHelper().getByOrg(org);
+    final locs = locSnap.docs.map((d) {
+      final data = d.data();
+      return LocationOption(id: d.id, name: data['name'] as String? ?? d.id);
+    }).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
 
-    if (!userDoc.exists) {
-      setState(() => _loading = false);
-      return;
-    }
-
-    final org =
-        (userDoc.data() as Map<String, dynamic>)['organization'] as String?;
-    _adminOrg = org;
-
-    if (org != null) {
-      final locSnap = await FirebaseFirestore.instance
-          .collection('locations')
-          .where('organization', isEqualTo: org)
-          .get();
-
-      final locs = locSnap.docs.map((d) {
-        final data = d.data();
-        return LocationOption(id: d.id, name: data['name'] as String? ?? d.id);
-      }).toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
-
-      setState(() {
-        _locations = locs;
-        _loading = false;
-      });
-    } else {
-      setState(() => _loading = false);
-    }
+    setState(() {
+      _locations = locs;
+      _loading = false;
+    });
   }
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_adminOrg == null) return;
+
+    final adminOrg = authServiceInstance.organization;
+    if (adminOrg == null) return;
 
     final locationText = _locationFieldController?.text.trim() ?? '';
     if (locationText.isEmpty) return;
@@ -108,11 +89,9 @@ class _AddLockScreenState extends State<AddLockScreen> {
       if (existingLoc.id.isNotEmpty) {
         locationId = existingLoc.id;
       } else {
-        final newLocRef = await FirebaseFirestore.instance
-            .collection('locations')
-            .add({
+        final newLocRef = await LocationHelper().create({
           'name': locationText,
-          'organization': _adminOrg,
+          'organization': adminOrg,
           'guestPassEnabled': true,
           'guestPassMaxDurationHours': 2,
           'createdAt': FieldValue.serverTimestamp(),
@@ -120,13 +99,13 @@ class _AddLockScreenState extends State<AddLockScreen> {
         locationId = newLocRef.id;
       }
 
-      await FirebaseFirestore.instance.collection('locks').add({
+      await LockHelper().create({
         'name': _nameController.text.trim(),
         'room': _roomController.text.trim(),
         'location': locationText,
         'locationId': locationId,
         'deviceId': _deviceIdController.text.trim(),
-        'organization': _adminOrg,
+        'organization': adminOrg,
         'isLockedDown': false,
         'unlocked': false,
         'status': 'locked',

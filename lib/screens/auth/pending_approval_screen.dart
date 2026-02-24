@@ -1,8 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/providers/user_provider.dart';
 
 class PendingApprovalScreen extends StatefulWidget {
   const PendingApprovalScreen({super.key});
@@ -13,7 +12,6 @@ class PendingApprovalScreen extends StatefulWidget {
 
 class _PendingApprovalScreenState extends State<PendingApprovalScreen>
     with SingleTickerProviderStateMixin {
-  Stream<DocumentSnapshot>? _userStream;
   bool _redirected = false;
 
   late AnimationController _pulseController;
@@ -22,14 +20,6 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen>
   @override
   void initState() {
     super.initState();
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      _userStream = FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots();
-    }
-
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
@@ -46,37 +36,32 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen>
     super.dispose();
   }
 
-  void _handleSnapshot(DocumentSnapshot snapshot) {
-    if (_redirected || !snapshot.exists) return;
-    final data = snapshot.data() as Map<String, dynamic>;
-    final status = data['approvalStatus'] as String?;
-    if (status == 'approved') {
-      _redirected = true;
-      authServiceInstance.refreshProfile();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: _userStream,
-        builder: (context, snapshot) {
-          if (snapshot.hasData && snapshot.data!.exists) {
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => _handleSnapshot(snapshot.data!),
-            );
-          }
-
-          final data = snapshot.data?.data() as Map<String, dynamic>?;
-          final org = data?['organization'] as String? ?? '—';
-          final role = data?['role'] as String? ?? '—';
-          final status = data?['approvalStatus'] as String? ?? 'pending';
+      body: ListenableBuilder(
+        listenable: userProviderInstance,
+        builder: (context, _) {
+          final org = userProviderInstance.organization ?? '—';
+          final role = userProviderInstance.role ?? '—';
+          final status = userProviderInstance.approvalStatus ?? 'pending';
           final isDenied = status == 'denied';
 
-          if (isDenied) _pulseController.stop();
+          // Redirect when approved
+          if (status == 'approved' && !_redirected) {
+            _redirected = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              authServiceInstance.refreshProfile();
+            });
+          }
+
+          if (isDenied) {
+            _pulseController.stop();
+          } else if (!_pulseController.isAnimating) {
+            _pulseController.repeat(reverse: true);
+          }
 
           return SafeArea(
             child: Padding(
@@ -181,7 +166,9 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen>
                         _infoTile(
                           Icons.badge_outlined,
                           'Role',
-                          role[0].toUpperCase() + role.substring(1),
+                          role.isNotEmpty
+                              ? role[0].toUpperCase() + role.substring(1)
+                              : '—',
                           colors,
                         ),
                       ],
