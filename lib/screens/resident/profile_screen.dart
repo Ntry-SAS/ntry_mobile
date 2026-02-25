@@ -158,6 +158,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   suffixIcon: _role == 'resident'
                       ? const Icon(Icons.lock)
                       : const Icon(Icons.edit),
+                  helperText: _role == 'resident'
+                      ? 'Dorm is set by admin and cannot be changed'
+                      : null,
                 ),
               ),
 
