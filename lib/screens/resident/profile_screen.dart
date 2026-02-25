@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -8,18 +10,92 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController(text: 'John Doe');
-  final _emailController = TextEditingController(text: 'john@example.com');
-  final _dormRoomController = TextEditingController(text: 'A-101');
+  final _auth = FirebaseAuth.instance;
+  final _firestore = FirebaseFirestore.instance;
 
-  void _saveChanges() {
-    if (_formKey.currentState!.validate()) {
-      // Here you would typically save the changes to a backend or local storage.
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated successfully!')),
-      );
+  final _formKey = GlobalKey<FormState>();
+
+  final _usernameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _dormController = TextEditingController();
+
+  String _role = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    final doc = await _firestore.collection('users').doc(user.uid).get();
+
+    if (!doc.exists) return;
+
+    final data = doc.data()!;
+
+    final first = data['first_name'] ?? '';
+    final last = data['last_name'] ?? '';
+
+    _usernameController.text = '$first $last'.trim();
+    _emailController.text = data['email'] ?? '';
+    _dormController.text = data['dorm'] ?? '';
+    _role = data['role'] ?? '';
+
+    setState(() {});
+  }
+
+  Future<void> _saveChanges() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    final fullName = _usernameController.text.trim();
+    final parts = fullName.split(' ');
+
+    String firstName = '';
+    String lastName = '';
+
+    if (parts.isNotEmpty) {
+      firstName = parts.first;
     }
+
+    if (parts.length > 1) {
+      lastName = parts.sublist(1).join(' ');
+    }
+
+    Map<String, dynamic> updates = {
+      'first_name': firstName,
+      'last_name': lastName,
+    };
+
+    if (_role == 'admin') {
+      updates['dorm'] = _dormController.text.trim();
+    }
+
+    try {
+      await _firestore.collection('users').doc(user.uid).update(updates);
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Profile updated')));
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _emailController.dispose();
+    _dormController.dispose();
+    super.dispose();
   }
 
   @override
@@ -27,31 +103,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: SingleChildScrollView(
-        child: Container(
-          padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
           child: Column(
             children: [
-              // Profile picture
-              Center(
-                child: CircleAvatar(
-                  radius: 50,
-                  backgroundImage: AssetImage('assets/profile_placeholder.png'),
+              const SizedBox(height: 20),
+
+              CircleAvatar(
+                radius: 50,
+                backgroundImage: const AssetImage(
+                  'assets/profile_placeholder.png',
                 ),
               ),
 
-              const SizedBox(height: 20),
-              // User name
+              const SizedBox(height: 30),
+
               TextFormField(
-                controller: _nameController,
+                controller: _usernameController,
                 decoration: const InputDecoration(
-                  labelText: 'Name',
+                  labelText: 'Full Name',
                   prefixIcon: Icon(Icons.person),
+                  border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Enter your name';
+                  }
+                  return null;
+                },
               ),
+
               const SizedBox(height: 20),
-              //Email
+
               TextFormField(
                 controller: _emailController,
+                readOnly: true,
                 decoration: const InputDecoration(
                   labelText: 'Email',
                   prefixIcon: Icon(Icons.email),
@@ -60,21 +147,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
 
               const SizedBox(height: 20),
-              // Dorm room
+
               TextFormField(
-                controller: _dormRoomController,
-                decoration: const InputDecoration(
-                  labelText: 'Dorm Room',
-                  prefixIcon: Icon(Icons.home),
-                  border: OutlineInputBorder(),
+                controller: _dormController,
+                readOnly: _role == 'resident',
+                decoration: InputDecoration(
+                  labelText: 'Dorm',
+                  prefixIcon: const Icon(Icons.home),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: _role == 'resident'
+                      ? const Icon(Icons.lock)
+                      : const Icon(Icons.edit),
                 ),
               ),
 
-              // Save button
               const SizedBox(height: 30),
-              ElevatedButton(
-                onPressed: _saveChanges,
-                child: const Text('Save Changes'),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _saveChanges,
+                  child: const Text('Save Changes'),
+                ),
               ),
             ],
           ),
