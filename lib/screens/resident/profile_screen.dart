@@ -8,6 +8,20 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController(text: 'John Doe');
+  final _emailController = TextEditingController(text: 'john@example.com');
+  final _dormRoomController = TextEditingController(text: 'A-101');
+
+  void _saveChanges() {
+    if (_formKey.currentState!.validate()) {
+      // Here you would typically save the changes to a backend or local storage.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile updated successfully!')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -57,6 +71,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
 
               // Save button
+              const SizedBox(height: 30),
+              ElevatedButton(
+                onPressed: _saveChanges,
+                child: const Text('Save Changes'),
+              ),
             ],
           ),
         ),
