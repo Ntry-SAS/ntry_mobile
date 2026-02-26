@@ -1,7 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:ntry_mobile/providers/user_provider.dart';
 
 class LockHelper {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseDatabase _rtdb = FirebaseDatabase.instanceFor(
+    app: Firebase.app(),
+    databaseURL: 'https://ntry-3b9b6-default-rtdb.firebaseio.com/',
+  );
 
   /// Stream a single lock document in real time.
   Stream<DocumentSnapshot<Map<String, dynamic>>> stream(String lockId) =>
@@ -34,6 +41,20 @@ class LockHelper {
         },
         SetOptions(merge: true),
       );
+
+  /// Writes a pending unlock entry to the Realtime Database so the M5Stack
+  /// can listen for it in real time.
+  /// Path: pending_unlocks/{lockId}/{userId}
+  Future<void> addUnlockToPending(String lockId, String userId) async {
+    final userName = userProviderInstance.displayName;
+    await _rtdb.ref('pending_unlocks/$lockId').set({
+      'requested_at': ServerValue.timestamp,
+      // 'user_id': userId,
+      'user_name': userName,
+      'lock_id': lockId,
+    });
+  }
+
 
   /// Set the lock back to the locked state.
   Future<void> relock(String lockId) =>
