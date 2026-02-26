@@ -17,6 +17,7 @@ class GuestHelper {
     required String name,
     required String initTime,
     required String passkey,
+    required String duration,
   }) =>
       _firestore
           .collection('locks')
@@ -26,6 +27,7 @@ class GuestHelper {
         'name': name,
         'initTime': initTime,
         'passkey': passkey,
+        'duration': duration,
       });
 
   /// Delete a specific guest document.
