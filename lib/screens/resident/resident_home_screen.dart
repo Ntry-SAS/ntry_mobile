@@ -28,16 +28,17 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   }
 
   Future<void> _unlockDoor(String lockId) async {
+    final userId = authServiceInstance.currentUser?.uid;
+    if (userId == null) return;
     setState(() => _isLoading = true);
     try {
-      await LockHelper().unlock(lockId);
+      await LockHelper().addUnlockToPending(lockId, userId);
       setState(() {
         _isUnlocked = true;
         _isLoading = false;
       });
       Future.delayed(const Duration(seconds: 5), () {
         if (mounted) setState(() => _isUnlocked = false);
-        LockHelper().relock(lockId);
       });
     } catch (_) {
       if (mounted) {
