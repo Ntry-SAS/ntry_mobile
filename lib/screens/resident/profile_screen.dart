@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
+import 'package:ntry_mobile/database/user_helper.dart';
+import 'package:ntry_mobile/providers/user_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -19,6 +22,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _emailController = TextEditingController();
   final _dormController = TextEditingController();
 
+  final UserHelper _userHelper = UserHelper();
+
   String _role = '';
 
   @override
@@ -31,11 +36,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = _auth.currentUser;
     if (user == null) return;
 
-    final doc = await _firestore.collection('users').doc(user.uid).get();
+    final doc = await _userHelper.getUser(user.uid);
 
     if (!doc.exists) return;
 
-    final data = doc.data()!;
+    final data = doc.data();
+    if (data == null) return;
 
     final first = data['first_name'] ?? '';
     final last = data['last_name'] ?? '';
