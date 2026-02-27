@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/providers/lock_provider.dart';
+import 'package:ntry_mobile/providers/user_provider.dart';
 import 'package:ntry_mobile/routing/app_router.dart';
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
@@ -19,6 +21,8 @@ void main() async {
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
 
   authServiceInstance = AuthService();
+  userProviderInstance = UserProvider();
+  lockProviderInstance = LockProvider();
   themeNotifierInstance = ThemeNotifier();
 
   runApp(const MyApp());

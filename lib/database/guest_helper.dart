@@ -1,0 +1,39 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class GuestHelper {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  /// Stream the guests subcollection for [lockId] in real time.
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamGuests(String lockId) =>
+      _firestore
+          .collection('locks')
+          .doc(lockId)
+          .collection('guests')
+          .snapshots();
+
+  /// Create a new guest pass under the given lock.
+  Future<void> createGuest({
+    required String lockId,
+    required String name,
+    required String initTime,
+    required String passkey,
+  }) =>
+      _firestore
+          .collection('locks')
+          .doc(lockId)
+          .collection('guests')
+          .add({
+        'name': name,
+        'initTime': initTime,
+        'passkey': passkey,
+      });
+
+  /// Delete a specific guest document.
+  Future<void> deleteGuest(String lockId, String guestId) =>
+      _firestore
+          .collection('locks')
+          .doc(lockId)
+          .collection('guests')
+          .doc(guestId)
+          .delete();
+}

@@ -1,8 +1,9 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
+import 'package:ntry_mobile/providers/lock_provider.dart';
+import 'package:ntry_mobile/providers/user_provider.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 
 const _kUnlockBlue = Color(0xFF4A50E4);
@@ -18,19 +19,8 @@ class ResidentHomeScreen extends StatefulWidget {
 
 class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  late final Stream<DocumentSnapshot> _userStream;
   bool _isUnlocked = false;
   bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    _userStream = FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .snapshots();
-  }
 
   void _navigate(String route) {
     Navigator.of(context).pop();
@@ -38,23 +28,17 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   }
 
   Future<void> _unlockDoor(String lockId) async {
+    final userId = authServiceInstance.currentUser?.uid;
+    if (userId == null) return;
     setState(() => _isLoading = true);
     try {
-      await FirebaseFirestore.instance.collection('locks').doc(lockId).set({
-        'unlocked': true,
-        'last_unlocked': FieldValue.serverTimestamp(),
-        'status': 'unlocked',
-      }, SetOptions(merge: true));
+      await LockHelper().addUnlockToPending(lockId, userId);
       setState(() {
         _isUnlocked = true;
         _isLoading = false;
       });
       Future.delayed(const Duration(seconds: 5), () {
         if (mounted) setState(() => _isUnlocked = false);
-        FirebaseFirestore.instance.collection('locks').doc(lockId).set({
-          'unlocked': false,
-          'status': 'locked',
-        }, SetOptions(merge: true));
       });
     } catch (_) {
       if (mounted) {
@@ -105,41 +89,14 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot>(
-      stream: _userStream,
-      builder: (context, userSnap) {
-        final userData = userSnap.data?.data() as Map<String, dynamic>?;
-        final firstName = userData?['first_name'] as String? ?? '';
-        final lastName = userData?['last_name'] as String? ?? '';
-        final lockId = userData?['lock_id'] as String?;
-
-        // No lock assigned — show the screen with the button disabled.
-        if (lockId == null) {
-          return _buildScaffold(
-            firstName: firstName,
-            lastName: lastName,
-            room: '',
-            lockId: null,
-          );
-        }
-
-        // Lock assigned — stream the lock doc so room name and status stay fresh.
-        return StreamBuilder<DocumentSnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('locks')
-              .doc(lockId)
-              .snapshots(),
-          builder: (context, lockSnap) {
-            final lockData = lockSnap.data?.data() as Map<String, dynamic>?;
-            final room = lockData?['room'] as String? ?? '';
-
-            return _buildScaffold(
-              firstName: firstName,
-              lastName: lastName,
-              room: room,
-              lockId: lockId,
-            );
-          },
+    return ListenableBuilder(
+      listenable: Listenable.merge([userProviderInstance, lockProviderInstance]),
+      builder: (context, _) {
+        return _buildScaffold(
+          firstName: userProviderInstance.firstName ?? '',
+          lastName: userProviderInstance.lastName ?? '',
+          room: lockProviderInstance.room ?? '',
+          lockId: userProviderInstance.lockId,
         );
       },
     );
@@ -206,9 +163,7 @@ class _MenuButton extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          // color: AppColors.elevated,
           borderRadius: BorderRadius.circular(14),
-          // border: Border.all(color: AppColors.border),
         ),
         child: const Icon(Icons.menu_rounded, color: AppColors.white, size: 22),
       ),
@@ -306,9 +261,7 @@ class _UnlockButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 isLoading
-                    ?
-                      // loading spinner
-                      const SizedBox(
+                    ? const SizedBox(
                         width: 48,
                         height: 48,
                         child: CircularProgressIndicator(

@@ -1,63 +1,24 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/location_helper.dart';
 import 'package:ntry_mobile/screens/admin/add_location_screen.dart';
 import 'package:ntry_mobile/screens/admin/location_detail_screen.dart';
 
-class LocationManagementScreen extends StatefulWidget {
+class LocationManagementScreen extends StatelessWidget {
   const LocationManagementScreen({super.key});
-
-  @override
-  State<LocationManagementScreen> createState() =>
-      LocationManagementScreenState();
-}
-
-class LocationManagementScreenState extends State<LocationManagementScreen> {
-  String? _adminOrg;
-  bool _loadingOrg = true;
-
-  Future<void> _fetchAdminOrg() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) {
-      setState(() => _loadingOrg = false);
-      return;
-    }
-    final doc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .get();
-    if (doc.exists) {
-      final data = doc.data() as Map<String, dynamic>;
-      setState(() {
-        _adminOrg = data['organization'] as String?;
-        _loadingOrg = false;
-      });
-    } else {
-      setState(() => _loadingOrg = false);
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _fetchAdminOrg();
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final adminOrg = authServiceInstance.organization;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Location Management'), elevation: 2),
-      body: _loadingOrg
-          ? const Center(child: CircularProgressIndicator())
-          : _adminOrg == null
+      body: adminOrg == null
           ? const Center(child: Text('Organization not found.'))
           : StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('locations')
-                  .where('organization', isEqualTo: _adminOrg)
-                  .snapshots(),
+              stream: LocationHelper().streamByOrg(adminOrg),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -81,7 +42,7 @@ class LocationManagementScreenState extends State<LocationManagementScreen> {
                 );
               },
             ),
-      floatingActionButton: _adminOrg == null
+      floatingActionButton: adminOrg == null
           ? null
           : FloatingActionButton(
               onPressed: () async {
@@ -89,7 +50,7 @@ class LocationManagementScreenState extends State<LocationManagementScreen> {
                   context,
                   MaterialPageRoute(
                     builder: (_) =>
-                        AddLocationScreen(organization: _adminOrg!),
+                        AddLocationScreen(organization: adminOrg),
                   ),
                 );
               },
