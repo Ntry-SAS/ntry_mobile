@@ -21,8 +21,9 @@ class UserHelper {
     String? approvalStatus,
     String? role,
   }) {
-    Query<Map<String, dynamic>> query =
-        _firestore.collection('users').where('organization', isEqualTo: org);
+    Query<Map<String, dynamic>> query = _firestore
+        .collection('users')
+        .where('organization', isEqualTo: org);
     if (approvalStatus != null) {
       query = query.where('approvalStatus', isEqualTo: approvalStatus);
     }
@@ -38,8 +39,9 @@ class UserHelper {
     String? approvalStatus,
     String? role,
   }) {
-    Query<Map<String, dynamic>> query =
-        _firestore.collection('users').where('organization', isEqualTo: org);
+    Query<Map<String, dynamic>> query = _firestore
+        .collection('users')
+        .where('organization', isEqualTo: org);
     if (approvalStatus != null) {
       query = query.where('approvalStatus', isEqualTo: approvalStatus);
     }
@@ -51,19 +53,15 @@ class UserHelper {
 
   /// Stream approved users assigned to [lockId].
   Stream<QuerySnapshot<Map<String, dynamic>>> streamUsersByLock(
-          String lockId) =>
-      _firestore
-          .collection('users')
-          .where('lock_id', isEqualTo: lockId)
-          .where('approvalStatus', isEqualTo: 'approved')
-          .snapshots();
+    String lockId,
+  ) => _firestore
+      .collection('users')
+      .where('lock_id', isEqualTo: lockId)
+      .where('approvalStatus', isEqualTo: 'approved')
+      .snapshots();
 
   /// Update a user's approval status and optionally assign a lock.
-  Future<void> updateApproval(
-    String uid,
-    String status, {
-    String? lockId,
-  }) {
+  Future<void> updateApproval(String uid, String status, {String? lockId}) {
     final data = <String, dynamic>{'approvalStatus': status};
     if (lockId != null) data['lock_id'] = lockId;
     return _firestore.collection('users').doc(uid).update(data);
