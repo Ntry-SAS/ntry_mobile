@@ -24,7 +24,7 @@ class GuestManagementScreen extends StatelessWidget {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => const CreateGuestScreen(),
+              builder: (context) => CreateGuestPassScreen(lockId: lockId,),
             ),
           );
         },

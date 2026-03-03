@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/Database/lock_helper.dart';
 
 class GuestCodeScreen extends StatefulWidget {
   const GuestCodeScreen({super.key});
@@ -68,9 +69,11 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
     if (code.length == 6) _submit(code);
   }
 
-  void _submit(String code) {
-    if (code == _validCode) {
-      context.push('/guest-qr');
+  Future<void> _submit(String code) async {
+    final guestMap =
+      await LockHelper().findGuestByPasskey(code);
+    if (guestMap != null) {
+      context.push('/guest-qr', extra: code);
     } else {
       setState(() => _isError = true);
       HapticFeedback.mediumImpact();
