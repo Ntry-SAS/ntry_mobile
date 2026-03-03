@@ -7,135 +7,246 @@ import 'package:ntry_mobile/database/user_helper.dart';
 class AdminHomeScreen extends StatelessWidget {
   const AdminHomeScreen({super.key});
 
-  @override
-  State<AdminHomeScreen> createState() => _AdminHomeScreenState();
-}
-
-class _AdminHomeScreenState extends State<AdminHomeScreen> {
-  late final Future<Map<String, dynamic>?> _userFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _userFuture = _fetchUser();
-  }
-
-  Future<Map<String, dynamic>?> _fetchUser() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return null;
-    final doc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .get();
-    if (!doc.exists) return null;
-    return doc.data() as Map<String, dynamic>;
-  }
-
-  void _navigate(String route) {
+  void _navigate(BuildContext context, String route) {
     Navigator.of(context).pop(); // Close drawer first
     context.push(route);
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Map<String, dynamic>?>(
-      future: _userFuture,
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        final firstName = data?['first_name'] as String? ?? '';
+    final firstName = authServiceInstance.firstName ?? '';
+    final org = authServiceInstance.organization;
 
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(firstName.isEmpty ? 'Hello...' : 'Hello, $firstName'),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(firstName.isEmpty ? 'Hello...' : 'Hello, $firstName'),
+      ),
+      endDrawer: Drawer(
+        child: SafeArea(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.group_outlined),
+                title: const Text('Manage Users'),
+                onTap: () => _navigate(context, '/admin-home/manage-users'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: const Text('Access Log'),
+                onTap: () => _navigate(context, '/admin-home/access-log'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Lock Management'),
+                onTap: () => _navigate(context, '/admin-home/lock-management'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Location Management'),
+                onTap: () =>
+                    _navigate(context, '/admin-home/location-management'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_circle_outlined),
+                title: const Text('Profile'),
+                onTap: () => _navigate(context, '/profile'),
+              ),
+              const Spacer(),
+              ListTile(
+                leading: Icon(
+                  Icons.logout,
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                ),
+                title: Text(
+                  'Logout',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                  ),
+                ),
+                onTap: () => authServiceInstance.signOut(),
+              ),
+            ],
           ),
-          endDrawer: Drawer(
-            child: SafeArea(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.group_outlined),
-                    title: const Text('Manage Users'),
-                    onTap: () => _navigate('/admin-home/manage-users'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.history),
-                    title: const Text('Access Log'),
-                    onTap: () => _navigate('/admin-home/access-log'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.lock_outline),
-                    title: const Text('Lock Management'),
-                    onTap: () => _navigate('/admin-home/lock-management'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.account_circle_outlined),
-                    title: const Text('Profile'),
-                    onTap: () => _navigate('/profile'),
-                  ),
-                  const Spacer(),
-                  ListTile(
-                    leading: Icon(
-                      Icons.logout,
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                    ),
-                    title: Text(
-                      'Logout',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                      ),
-                    ),
-                    onTap: () => authServiceInstance.signOut(),
-                  ),
-                ],
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 32),
+            Text(
+              'Admin Dashboard',
+              style: GoogleFonts.inter(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
               ),
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 40),
+
+            // system status card shown in screenshot
+            _buildSystemStatusCard(context),
+            const SizedBox(height: 24),
+
+            // alerts
+            _buildAlertCard(
+              context,
+              title: 'Security Alert',
+              subtitle: '1 failed access attempt',
+              actionLabel: 'Review',
+              actionColor: Theme.of(context).colorScheme.error,
+              onTap: () => context.push('/admin-home/access-log'),
+            ),
+            const SizedBox(height: 16),
+            _buildAlertCard(
+              context,
+              title: 'Pending Setup',
+              subtitle: '1 user without registered devices',
+              actionLabel: 'Setup',
+              actionColor: Theme.of(context).colorScheme.primary,
+              onTap: () => context.push('/admin-home/manage-users'),
+            ),
+            const SizedBox(height: 32),
+
+            // grid of dashboard cards
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cardWidth = (constraints.maxWidth - 16) / 2;
+                const cardHeight = 110.0; // unify height for all cards
+                return Wrap(
+                  spacing: 16,
+                  runSpacing: 16,
+                  children: [
+                    // mirrors drawer entries for consistency
+                    SizedBox(
+                      width: cardWidth,
+                      height: cardHeight,
+                      child: org != null
+                          ? StreamBuilder(
+                              stream: UserHelper().streamUsersByOrg(
+                                org,
+                                approvalStatus: 'pending',
+                              ),
+                              builder: (context, badgeSnapshot) {
+                                final pendingCount =
+                                    badgeSnapshot.data?.docs.length ?? 0;
+                                return _dashboardCard(
+                                  context,
+                                  title: 'Manage Users',
+                                  icon: Icons.group_outlined,
+                                  route: '/admin-home/manage-users',
+                                  badgeCount:
+                                      pendingCount > 0 ? pendingCount : null,
+                                );
+                              },
+                            )
+                          : _dashboardCard(
+                              context,
+                              title: 'Manage Users',
+                              icon: Icons.group_outlined,
+                              route: '/admin-home/manage-users',
+                            ),
+                    ),
+                    SizedBox(
+                      width: cardWidth,
+                      height: cardHeight,
+                      child: _dashboardCard(
+                        context,
+                        title: 'Access Log',
+                        icon: Icons.history,
+                        route: '/admin-home/access-log',
+                      ),
+                    ),
+                    SizedBox(
+                      width: cardWidth,
+                      height: cardHeight,
+                      child: _dashboardCard(
+                        context,
+                        title: 'Lock Management',
+                        icon: Icons.lock_outline,
+                        route: '/admin-home/lock-management',
+                      ),
+                    ),
+                    SizedBox(
+                      width: cardWidth,
+                      height: cardHeight,
+                      child: _dashboardCard(
+                        context,
+                        title: 'Location Management',
+                        icon: Icons.location_on_outlined,
+                        route: '/admin-home/location-management',
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _dashboardCard(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required String route,
+    int? badgeCount,
+  }) {
     final colors = Theme.of(context).colorScheme;
-    
-    return Container(
-      color: colors.surface,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Admin Portal',
-            style: GoogleFonts.inter(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: colors.secondary,
-            ),
-          ),
-          GestureDetector(
-            onTap: () => Scaffold.of(context).openEndDrawer(),
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                Icons.arrow_outward,
-                size: 20,
-                color: colors.onSurface,
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => context.push(route),
+      child: Ink(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colors.outline),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 32, color: colors.primary),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-        ],
+            if (badgeCount != null) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colors.error,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$badgeCount',
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.onError,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildSystemStatusCard(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -200,366 +311,59 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     );
   }
 
-  Widget _buildSecurityAlertCard(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.error.withOpacity(0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, color: colors.error, size: 24),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 32),
-                Text(
-                  'Admin Dashboard',
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.error,
-                  ),
-                ),
-                Text(
-                  '1 failed access attempt',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: colors.onErrorContainer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: () => _navigate('/admin-home/access-log'),
-            child: Text(
-              'Review',
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: colors.error,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPendingSetupCard(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.primary.withOpacity(0.3)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.info_outline, color: colors.primary, size: 24),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Pending Setup',
-                  style: GoogleFonts.inter(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colors.primary,
-                  ),
-                ),
-                Text(
-                  '1 user without registered devices',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: colors.onPrimaryContainer,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: () => _navigate('/admin-home/manage-users'),
-            child: Text(
-              'Setup',
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: colors.primary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDashboardGrid(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _buildDashboardGridCard(
-                context,
-                icon: Icons.group_outlined,
-                title: 'Manage Users',
-                subtitle: '4 residents',
-                route: '/admin-home/manage-users',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildDashboardGridCard(
-                context,
-                icon: Icons.person_add_outlined,
-                title: 'Add User',
-                subtitle: 'New resident',
-                route: '/admin-home/manage-users',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _buildDashboardGridCard(
-                context,
-                icon: Icons.lock_outline,
-                title: 'Lock Control',
-                subtitle: '5 devices',
-                route: '/admin-home/lock-management',
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildDashboardGridCard(
-                context,
-                icon: Icons.settings_outlined,
-                title: 'System Config',
-                subtitle: 'Settings',
-                route: '/admin-home/access-log',
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDashboardGridCard(
+  Widget _buildAlertCard(
     BuildContext context, {
-    required IconData icon,
     required String title,
     required String subtitle,
-    required String route,
-    int? badgeCount,
+    required String actionLabel,
+    required Color actionColor,
+    VoidCallback? onTap,
   }) {
     final colors = Theme.of(context).colorScheme;
-    
-    return InkWell(
-      onTap: () => _navigate(route),
-      borderRadius: BorderRadius.circular(16),
-      child: Ink(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: colors.outline),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 32, color: colors.primary),
-            const SizedBox(height: 12),
-            Text(
-              title,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: GoogleFonts.inter(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: actionColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          GestureDetector(
+            onTap: onTap,
+            child: Text(
+              actionLabel,
               style: GoogleFonts.inter(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
+                color: actionColor,
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: GoogleFonts.inter(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildRecentActivitySection(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    
-    // Dummy activity data
-    final activities = [
-      {
-        'initial': 'E',
-        'name': 'Eli Manning',
-        'type': 'bluetooth',
-        'time': '8:47 AM',
-        'status': 'online',
-      },
-      {
-        'initial': 'G',
-        'name': 'Guest - Sarah',
-        'type': 'qr',
-        'time': '7:17 AM',
-        'status': 'online',
-      },
-      {
-        'initial': 'E',
-        'name': 'Eli Manning',
-        'type': 'manual',
-        'time': '5:17 AM',
-        'status': 'online',
-      },
-      {
-        'initial': 'U',
-        'name': 'Unknown Device',
-        'type': 'bluetooth',
-        'time': '4:17 AM',
-        'status': 'offline',
-      },
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Recent Activity',
-              style: GoogleFonts.inter(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            GestureDetector(
-              onTap: () => _navigate('/admin-home/access-log'),
-              child: Text(
-                'View All',
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: colors.primary,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ...activities.map((activity) {
-          final isOnline = activity['status'] == 'online';
-          
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: colors.outline),
-              ),
-              child: Row(
-                children: [
-                  // Avatar
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Center(
-                      child: Text(
-                        activity['initial'].toString(),
-                        style: GoogleFonts.inter(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: colors.primary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  
-                  // Name and type
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          activity['name'].toString(),
-                          style: GoogleFonts.inter(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          activity['type'].toString(),
-                          style: GoogleFonts.inter(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w400,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  
-                  // Time and status
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        activity['time'].toString(),
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: isOnline ? Colors.green : colors.outline,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        }).toList(),
-      ],
     );
   }
 }
