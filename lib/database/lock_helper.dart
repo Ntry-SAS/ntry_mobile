@@ -86,35 +86,53 @@ class LockHelper {
   }
 
   Future<Map<String, dynamic>?> findGuestByPasskey(String passkey) async {
-    try {
-      print("Searching for passkey: $passkey");
+    // try {
+      // print("Searching for passkey: $passkey");
 
-        final query = await FirebaseFirestore.instance
-            .collectionGroup('guests')
-            .where('passkey', isEqualTo: passkey)
-            .limit(1)
-            .get();
+      //   try {
+      //     final query = await FirebaseFirestore.instance
+      //       .collectionGroup('guests')
+      //       .where('passkey', isEqualTo: passkey)
+      //       .limit(1)
+      //       .get();
+      //   } catch (e) {
+      //     print("Error: $e");
+      //   }
 
-        if (query.docs.isEmpty) {
-          return null;
-        }
+        // if (query.docs.isEmpty) {
+        //   print("could not find lock");
+        //   return null;
+        // }
 
-        final doc = query.docs.first;
+        // final doc = query.docs.first;
 
-        print("Found guest in lock: ${doc.reference.parent.parent?.id}");
+        // print("Found guest in lock: ${doc.reference.parent.parent?.id}");
 
-        return {
-          'lockId': doc.reference.parent.parent?.id,
-          'guestId': doc.id,
-          'data': doc.data(),
-        };
+        // return {
+        //   'lockId': doc.reference.parent.parent?.id,
+        //   'guestId': doc.id,
+        //   'data': doc.data(),
+        // };
 
 
       // print("Docs found: ${query.docs.length}");
-    } catch (e) {
-      return null;
-    }
+    // } catch (e) {
+    //   return null;
+    // }
+    try {
+  print("Before query");
 
+  final query = await FirebaseFirestore.instance
+      .collectionGroup('guests')
+      .where('passkey', isEqualTo: passkey)
+      .limit(1)
+      .get();
+
+  print("After query");
+  print("Docs found: ${query.docs.length}");
+} catch (e) {
+  print("ERROR: $e");
+}
   
   }
 }
