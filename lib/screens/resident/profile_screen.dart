@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/database/user_helper.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:io';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -25,6 +29,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final UserHelper _userHelper = UserHelper();
 
   String _role = '';
+  String? _photoUrl;
 
   @override
   void initState() {
@@ -50,9 +55,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _emailController.text = data['email'] ?? '';
     _dormController.text = data['dorm'] ?? '';
     _role = data['role'] ?? '';
+    _photoUrl = data['photoUrl'];
 
     setState(() {});
   }
+  
+
 
   Future<void> _saveChanges() async {
     if (!_formKey.currentState!.validate()) return;
@@ -94,6 +102,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
         context,
       ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
+  }
+
+  Future<void> _pickProfilePicture() async {
+    final user= _auth.currentUser;
+    if (user == null) return;
+     
+     final picker = ImagePicker();
+     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
+     if (pickedFile == null) return;
+
+     final file = File(pickedFile.path);
+
+     final storageRef = FirebaseStorage.instance
+      .ref()
+      .child('profile_pictures')
+      .child('${user.uid}.jpg');
+      await storageRef.putFile(file);
+
+      final downloadUrl = await storageRef.getDownloadURL();
+
+      final userDoc = _firestore.collection('users').doc(user.uid);
+
+      setState(() {
+        _photoUrl = downloadUrl;
+      });
+
+
   }
 
   @override
