@@ -13,22 +13,33 @@ class GuestHelper {
 
   /// Create a new guest pass under the given lock.
   Future<void> createGuest({
-    required String lockId,
-    required String name,
-    required String initTime,
-    required String passkey,
-    required String duration,
-  }) =>
-      _firestore
-          .collection('locks')
-          .doc(lockId)
-          .collection('guests')
-          .add({
-        'name': name,
-        'initTime': initTime,
-        'passkey': passkey,
-        'duration': duration,
-      });
+  required String lockId,
+  required String name,
+  required String initTime,
+  required String passkey,
+  required String duration,
+}) async {
+  try {
+    await _firestore
+        .collection('locks')
+        .doc(lockId)
+        .collection('guests')
+        .add({
+      'name': name,
+      'initTime': initTime,
+      'passkey': passkey,
+      'duration': duration,
+    });
+
+    await _firestore.collection('passkeys').doc(passkey).set({
+      'lockId': lockId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+  } catch (e) {
+    // print("Error creating guest: $e");
+  }
+}
 
   /// Delete a specific guest document.
   Future<void> deleteGuest(String lockId, String guestId) =>
