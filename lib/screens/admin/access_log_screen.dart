@@ -6,7 +6,9 @@ import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 
 class AccessLogScreen extends StatefulWidget {
-  const AccessLogScreen({super.key});
+  final String? lockId;
+
+  const AccessLogScreen({super.key, this.lockId});
 
   @override
   State<AccessLogScreen> createState() => _AccessLogScreenState();
@@ -23,10 +25,14 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
     super.initState();
     _lockHelper = LockHelper();
     _accessLogHelper = AccessLogHelper();
+    _selectedLockId = widget.lockId;
     _locksFuture = _fetchLocks();
   }
 
   Future<QuerySnapshot<Map<String, dynamic>>> _fetchLocks() async {
+    if (widget.lockId != null) {
+      return _lockHelper.getByIds([widget.lockId!]);
+    }
     final org = authServiceInstance.organization ?? '';
     return _lockHelper.getByOrg(org);
   }
@@ -156,31 +162,35 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
             );
           }
 
-          // Set initial selection if not already set
-          _selectedLockId ??= locks.first.id;
+          if (_selectedLockId == null && locks.isNotEmpty) {
+            _selectedLockId = locks.first.id;
+          }
+
+          final isLockSpecific = widget.lockId != null;
 
           return Column(
             children: [
-              // Lock selector
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  value: _selectedLockId,
-                  onChanged: (value) => setState(() {
-                    _selectedLockId = value;
-                  }),
-                  items: locks
-                      .map(
-                        (lock) => DropdownMenuItem<String>(
-                          value: lock.id,
-                          child: Text(lock['name'] ?? 'Unknown Lock'),
-                        ),
-                      )
-                      .toList(),
+              if (!isLockSpecific) ...[
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: _selectedLockId,
+                    onChanged: (value) => setState(() {
+                      _selectedLockId = value;
+                    }),
+                    items: locks
+                        .map(
+                          (lock) => DropdownMenuItem<String>(
+                            value: lock.id,
+                            child: Text(lock['name'] ?? 'Unknown Lock'),
+                          ),
+                        )
+                        .toList(),
+                  ),
                 ),
-              ),
-              const Divider(height: 1),
+                const Divider(height: 1),
+              ],
 
               // Access log stream
               Expanded(
@@ -254,14 +264,6 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
           },
         );
       },
-    );
-  }
-
-  Future<QueryDocumentSnapshot<Map<String, dynamic>>?> _getSelectedLock() async {
-    final locks = await _locksFuture;
-    return locks.docs.firstWhere(
-      (lock) => lock.id == _selectedLockId,
-      orElse: () => locks.docs.first,
     );
   }
 

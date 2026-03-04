@@ -22,6 +22,20 @@ class LockHelper {
           .where('organization', isEqualTo: org)
           .get();
 
+  Future<QuerySnapshot<Map<String, dynamic>>> getByIds(List<String> lockIds) {
+    if (lockIds.isEmpty) {
+      return _firestore
+          .collection('locks')
+          .where(FieldPath.documentId, whereIn: ['__none__'])
+          .get();
+    }
+
+    return _firestore
+        .collection('locks')
+        .where(FieldPath.documentId, whereIn: lockIds)
+        .get();
+  }
+
   /// Create a new lock document and return its reference.
   Future<DocumentReference<Map<String, dynamic>>> create(
     Map<String, dynamic> data,

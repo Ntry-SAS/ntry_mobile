@@ -31,9 +31,9 @@ class AdminHomeScreen extends StatelessWidget {
                 onTap: () => _navigate(context, '/admin-home/manage-users'),
               ),
               ListTile(
-                leading: const Icon(Icons.history),
-                title: const Text('Access Log'),
-                onTap: () => _navigate(context, '/admin-home/access-log'),
+                leading: const Icon(Icons.account_circle_outlined),
+                title: const Text('Profile'),
+                onTap: () => _navigate(context, '/profile'),
               ),
               ListTile(
                 leading: const Icon(Icons.lock_outline),
@@ -45,11 +45,6 @@ class AdminHomeScreen extends StatelessWidget {
                 title: const Text('Location Management'),
                 onTap: () =>
                     _navigate(context, '/admin-home/location-management'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: const Text('Profile'),
-                onTap: () => _navigate(context, '/profile'),
               ),
               const Spacer(),
               ListTile(
@@ -96,7 +91,7 @@ class AdminHomeScreen extends StatelessWidget {
               subtitle: '1 failed access attempt',
               actionLabel: 'Review',
               actionColor: Theme.of(context).colorScheme.error,
-              onTap: () => context.push('/admin-home/access-log'),
+              onTap: () => context.push('/admin-home/lock-management'),
             ),
             const SizedBox(height: 16),
             _buildAlertCard(
@@ -153,9 +148,9 @@ class AdminHomeScreen extends StatelessWidget {
                       height: cardHeight,
                       child: _dashboardCard(
                         context,
-                        title: 'Access Log',
-                        icon: Icons.history,
-                        route: '/admin-home/access-log',
+                        title: 'Profile',
+                        icon: Icons.account_circle_outlined,
+                        route: '/profile',
                       ),
                     ),
                     SizedBox(
