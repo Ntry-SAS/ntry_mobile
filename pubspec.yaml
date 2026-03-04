@@ -42,6 +42,7 @@ dependencies:
   firebase_database: ^11.1.0
   go_router: ^15.1.2
   qr_flutter: ^4.1.0
+  intl: ^0.18.1
 
 dev_dependencies:
   flutter_test:
