@@ -87,9 +87,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'last_name': lastName,
     };
 
-    if (_role == 'admin') {
-      updates['dorm'] = _dormController.text.trim();
-    }
+  
 
     try {
       await _firestore.collection('users').doc(user.uid).update(updates);
@@ -124,6 +122,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       final userDoc = _firestore.collection('users').doc(user.uid);
 
+      await userDoc.update({
+  'photoUrl': downloadUrl,
+});
+
       setState(() {
         _photoUrl = downloadUrl;
       });
@@ -151,12 +153,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               const SizedBox(height: 20),
 
-              CircleAvatar(
-                radius: 50,
-                backgroundImage: const AssetImage(
-                  'assets/profile_placeholder.png',
-                ),
-              ),
+              GestureDetector(
+  onTap: _pickProfilePicture,
+  child: CircleAvatar(
+    radius: 50,
+    backgroundImage: _photoUrl != null
+        ? NetworkImage(_photoUrl!) as ImageProvider
+        : const AssetImage('assets/profile_placeholder.jpg'),
+  ),
+),
 
               const SizedBox(height: 30),
 
@@ -189,21 +194,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               const SizedBox(height: 20),
 
-              TextFormField(
-                controller: _dormController,
-                readOnly: _role == 'resident',
-                decoration: InputDecoration(
-                  labelText: 'Dorm',
-                  prefixIcon: const Icon(Icons.home),
-                  border: const OutlineInputBorder(),
-                  suffixIcon: _role == 'resident'
-                      ? const Icon(Icons.lock)
-                      : const Icon(Icons.edit),
-                  helperText: _role == 'resident'
-                      ? 'Dorm is set by admin and cannot be changed'
-                      : null,
-                ),
-              ),
+              if (_role == 'resident') ...[
+  const SizedBox(height: 20),
+
+  TextFormField(
+    controller: _dormController,
+    readOnly: true,
+    enabled: false,
+    decoration: const InputDecoration(
+      labelText: 'Dorm',
+      prefixIcon: Icon(Icons.home),
+      border: OutlineInputBorder(),
+    ),
+  ),
+],
 
               const SizedBox(height: 30),
 
