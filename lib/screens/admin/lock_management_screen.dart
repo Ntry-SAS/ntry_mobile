@@ -121,7 +121,6 @@ class _LockTile extends StatelessWidget {
             icon: const Icon(Icons.history),
             onPressed: () => context.push('/admin-home/access-log?lockId=${doc.id}'),
           ),
-          const Icon(Icons.arrow_forward_ios, size: 16),
         ],
       ),
       onTap: () {
