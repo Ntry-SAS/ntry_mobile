@@ -78,14 +78,14 @@ class LockHelper {
 
       final locationData = locationDoc.data();
       final maxDuration = locationData?['guestPassMaxDurationHours'] as int?;
-      print("maxDuration: $maxDuration");
+      // print("maxDuration: $maxDuration");
       return maxDuration;
     } catch (e) {
       return null;
     }
   }
 
-  Future<Map<String, dynamic>?> findGuestByPasskey(String passkey) async {
+  // Future<Map<String, dynamic>?> findGuestByPasskey(String passkey) async {
     // try {
       // print("Searching for passkey: $passkey");
 
@@ -119,20 +119,20 @@ class LockHelper {
     // } catch (e) {
     //   return null;
     // }
-    try {
-  print("Before query");
+//     try {
+//   print("Before query");
 
-  final query = await FirebaseFirestore.instance
-      .collectionGroup('guests')
-      .where('passkey', isEqualTo: passkey)
-      .limit(1)
-      .get();
+//   final query = await FirebaseFirestore.instance
+//       .collectionGroup('guests')
+//       .where('passkey', isEqualTo: passkey)
+//       .limit(1)
+//       .get();
 
-  print("After query");
-  print("Docs found: ${query.docs.length}");
-} catch (e) {
-  print("ERROR: $e");
-}
+//   print("After query");
+//   print("Docs found: ${query.docs.length}");
+// } catch (e) {
+//   print("ERROR: $e");
+// }
   
-  }
+//   }
 }

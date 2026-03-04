@@ -57,6 +57,8 @@ class _CreateGuestPassScreenState extends State<CreateGuestPassScreen> {
   final maxDuration =
       await LockHelper().getGuestPassMaxDuration(widget.lockId);
 
+  // print("maxDuration: $maxDuration");
+
   if (maxDuration != null && durationHours > maxDuration) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
