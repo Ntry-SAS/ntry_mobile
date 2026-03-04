@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
+import 'package:intl/intl.dart';
+
 
 class GuestManagementScreen extends StatelessWidget {
   final String lockId;
@@ -24,7 +26,7 @@ class GuestManagementScreen extends StatelessWidget {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => const CreateGuestScreen(),
+              builder: (context) => CreateGuestPassScreen(lockId: lockId,),
             ),
           );
         },
@@ -100,7 +102,7 @@ class GuestManagementScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       endTime != null
-                          ? 'Pass Ends: ${endTime.toLocal()}'
+                          ? 'Pass Ends: ${DateFormat('h:mm a').format(endTime.toLocal())}'
                           : 'Invalid time',
                       style: const TextStyle(
                         color: AppColors.subtle,
