@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
 
 class LockHelper {
@@ -65,4 +66,86 @@ class LockHelper {
         },
         SetOptions(merge: true),
       );
+
+  /// Log an unlock event to the access log.
+  /// This should be called whenever a lock is successfully unlocked.
+  Future<void> logUnlock({
+    required String lockId,
+    required String lockName,
+    required String userId,
+    required String userName,
+    String? details,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: userId,
+      userName: userName,
+      accessType: 'unlock',
+      success: true,
+      details: details,
+    );
+  }
+
+  /// Log a lock event to the access log.
+  /// This should be called whenever a lock is successfully locked.
+  Future<void> logLock({
+    required String lockId,
+    required String lockName,
+    required String userId,
+    required String userName,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: userId,
+      userName: userName,
+      accessType: 'lock',
+      success: true,
+    );
+  }
+
+  /// Log a failed access attempt.
+  /// This should be called when an unauthorized access attempt is made.
+  Future<void> logFailedAttempt({
+    required String lockId,
+    required String lockName,
+    required String userId,
+    required String userName,
+    String? details,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: userId,
+      userName: userName,
+      accessType: 'failed_attempt',
+      success: false,
+      details: details,
+    );
+  }
+
+  /// Log a guest access event.
+  /// This should be called when a guest successfully accesses the lock.
+  Future<void> logGuestAccess({
+    required String lockId,
+    required String lockName,
+    required String guestId,
+    required String guestName,
+    String? details,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: guestId,
+      userName: guestName,
+      accessType: 'guest_access',
+      success: true,
+      details: details,
+    );
+  }
 }

@@ -1,21 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:ntry_mobile/theme/app_colors.dart';
-
-class AccessLogEntry {
-  final String id;
-  final String name;
-  final String type;
-  final DateTime timestamp;
-  final bool isActive;
-
-  AccessLogEntry({
-    required this.id,
-    required this.name,
-    required this.type,
-    required this.timestamp,
-    required this.isActive,
-  });
-}
+import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/access_log_helper.dart';
+import 'package:ntry_mobile/database/lock_helper.dart';
 
 class AccessLogScreen extends StatefulWidget {
   const AccessLogScreen({super.key});
@@ -25,303 +13,338 @@ class AccessLogScreen extends StatefulWidget {
 }
 
 class _AccessLogScreenState extends State<AccessLogScreen> {
-  String _selectedFilter = 'All';
-  RangeValues _dateRange = const RangeValues(0, 24);
+  late final LockHelper _lockHelper;
+  late final AccessLogHelper _accessLogHelper;
+  late Future<QuerySnapshot<Map<String, dynamic>>> _locksFuture;
+  String? _selectedLockId;
 
-  final List<AccessLogEntry> _allEntries = [
-    AccessLogEntry(
-      id: '1',
-      name: 'Eli Manning',
-      type: 'bluetooth',
-      timestamp: DateTime(2026, 3, 2, 20, 14),
-      isActive: true,
-    ),
-    AccessLogEntry(
-      id: '2',
-      name: 'Guest - Sarah',
-      type: 'qr',
-      timestamp: DateTime(2026, 3, 2, 18, 44),
-      isActive: true,
-    ),
-    AccessLogEntry(
-      id: '3',
-      name: 'Eli Manning',
-      type: 'bluetooth',
-      timestamp: DateTime(2026, 3, 2, 16, 44),
-      isActive: true,
-    ),
-    AccessLogEntry(
-      id: '4',
-      name: 'Unknown Device',
-      type: 'bluetooth',
-      timestamp: DateTime(2026, 3, 2, 15, 44),
-      isActive: false,
-    ),
-    AccessLogEntry(
-      id: '5',
-      name: 'John Resident',
-      type: 'manual',
-      timestamp: DateTime(2026, 3, 1, 22, 30),
-      isActive: true,
-    ),
-    AccessLogEntry(
-      id: '6',
-      name: 'Guest - Mike',
-      type: 'qr',
-      timestamp: DateTime(2026, 3, 1, 19, 15),
-      isActive: true,
-    ),
-  ];
-
-  List<AccessLogEntry> get _filteredEntries {
-    return _allEntries.where((entry) {
-      if (_selectedFilter != 'All' && entry.type != _selectedFilter.toLowerCase().replaceAll(' ', '')) {
-        return false;
-      }
-      return true;
-    }).toList();
+  @override
+  void initState() {
+    super.initState();
+    _lockHelper = LockHelper();
+    _accessLogHelper = AccessLogHelper();
+    _locksFuture = _fetchLocks();
   }
 
-  IconData _getIconForType(String type) {
-    switch (type.toLowerCase()) {
-      case 'bluetooth':
-        return Icons.bluetooth;
-      case 'qr':
-        return Icons.qr_code_2;
-      case 'manual':
-        return Icons.vpn_key;
-      default:
-        return Icons.device_unknown;
+  Future<QuerySnapshot<Map<String, dynamic>>> _fetchLocks() async {
+    final org = authServiceInstance.organization ?? '';
+    return _lockHelper.getByOrg(org);
+  }
+
+  String _formatDateTime(DateTime dateTime) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final dateToCheck = DateTime(dateTime.year, dateTime.month, dateTime.day);
+
+    final monthName = [
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ][dateTime.month];
+
+    final hour = dateTime.hour % 12 == 0 ? 12 : dateTime.hour % 12;
+    final period = dateTime.hour >= 12 ? 'PM' : 'AM';
+    final time = '$hour:${dateTime.minute.toString().padLeft(2, '0')} $period';
+
+    if (dateToCheck == today) {
+      return 'Today, $time';
+    } else if (dateToCheck == yesterday) {
+      return 'Yesterday, $time';
+    } else {
+      return '$monthName ${dateTime.day}, $time';
     }
   }
 
-  String _formatTime(DateTime dateTime) {
-    final now = DateTime.now();
-    final yesterday = now.subtract(const Duration(days: 1));
+  Color _getAccessTypeColor(
+    String accessType,
+    bool success,
+    ColorScheme colors,
+  ) {
+    if (!success) return colors.error;
+    switch (accessType) {
+      case 'unlock':
+        return colors.primary;
+      case 'lock':
+        return colors.tertiary;
+      case 'failed_attempt':
+        return colors.error;
+      default:
+        return colors.onSurfaceVariant;
+    }
+  }
 
-    if (dateTime.year == now.year &&
-        dateTime.month == now.month &&
-        dateTime.day == now.day) {
-      return 'Today ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
-    } else if (dateTime.year == yesterday.year &&
-        dateTime.month == yesterday.month &&
-        dateTime.day == yesterday.day) {
-      return 'Yesterday ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
-    } else {
-      return 'Mar ${dateTime.day}, ${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')} ${dateTime.hour >= 12 ? 'PM' : 'AM'}';
+  String _getAccessTypeLabel(String accessType) {
+    switch (accessType) {
+      case 'unlock':
+        return 'Unlocked';
+      case 'lock':
+        return 'Locked';
+      case 'failed_attempt':
+        return 'Failed Attempt';
+      case 'guest_access':
+        return 'Guest Access';
+      default:
+        return accessType.replaceAll('_', ' ');
+    }
+  }
+
+  IconData _getAccessTypeIcon(String accessType, bool success) {
+    if (!success) return Icons.lock_clock;
+    switch (accessType) {
+      case 'unlock':
+        return Icons.lock_open;
+      case 'lock':
+        return Icons.lock;
+      case 'failed_attempt':
+        return Icons.error;
+      case 'guest_access':
+        return Icons.person;
+      default:
+        return Icons.info;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.black,
-      appBar: AppBar(
-        backgroundColor: AppColors.black,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Access Logs',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.accent,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '${_filteredEntries.length}',
-              style: const TextStyle(
-                color: AppColors.black,
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              children: [
-                _buildFilterChip('All'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Bluetooth'),
-                const SizedBox(width: 8),
-                _buildFilterChip('QR Code'),
-                const SizedBox(width: 8),
-                _buildFilterChip('Manual'),
-              ],
-            ),
-          ),
+    final colors = Theme.of(context).colorScheme;
 
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Access Log'),
+      ),
+      body: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        future: _locksFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Error loading locks: ${snapshot.error}'),
+            );
+          }
+
+          final locks = snapshot.data?.docs ?? [];
+          if (locks.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.lock_outline, size: 64, color: colors.outline),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No locks found',
+                    style: GoogleFonts.inter(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          // Set initial selection if not already set
+          _selectedLockId ??= locks.first.id;
+
+          return Column(
+            children: [
+              // Lock selector
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: _selectedLockId,
+                  onChanged: (value) => setState(() {
+                    _selectedLockId = value;
+                  }),
+                  items: locks
+                      .map(
+                        (lock) => DropdownMenuItem<String>(
+                          value: lock.id,
+                          child: Text(lock['name'] ?? 'Unknown Lock'),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ),
+              const Divider(height: 1),
+
+              // Access log stream
+              Expanded(
+                child: _selectedLockId != null
+                    ? _buildAccessLogStream(_selectedLockId!, colors)
+                    : const Center(child: Text('Select a lock to view logs')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildAccessLogStream(String lockId, ColorScheme colors) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _accessLogHelper.streamByLock(lockId),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Text('Error loading logs: ${snapshot.error}'),
+          );
+        }
+
+        var logs = snapshot.data?.docs ?? [];
+        // Sort by timestamp descending on client side
+        logs = List.from(logs)
+          ..sort((a, b) {
+            final timeA = (a['timestamp'] as Timestamp?)?.toDate() ?? DateTime.fromMicrosecondsSinceEpoch(0);
+            final timeB = (b['timestamp'] as Timestamp?)?.toDate() ?? DateTime.fromMicrosecondsSinceEpoch(0);
+            return timeB.compareTo(timeA); // descending
+          });
+
+        if (logs.isEmpty) {
+          return Center(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
+                Icon(
+                  Icons.history_outlined,
+                  size: 64,
+                  color: colors.outline,
+                ),
+                const SizedBox(height: 16),
                 Text(
-                  'Time Range: ${_dateRange.start.toStringAsFixed(0)} - ${_dateRange.end.toStringAsFixed(0)} hours',
-                  style: const TextStyle(
-                    color: AppColors.white,
-                    fontSize: 12,
+                  'No access logs yet',
+                  style: GoogleFonts.inter(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 8),
-                RangeSlider(
-                  values: _dateRange,
-                  min: 0,
-                  max: 24,
-                  divisions: 24,
-                  activeColor: AppColors.accent,
-                  inactiveColor: AppColors.border,
-                  onChanged: (RangeValues values) {
-                    setState(() {
-                      _dateRange = values;
-                    });
-                  },
-                ),
               ],
             ),
-          ),
+          );
+        }
 
-          Expanded(
-            child: _filteredEntries.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+        return ListView.builder(
+          itemCount: logs.length,
+          itemBuilder: (context, index) {
+            final log = logs[index];
+            final accessLog = AccessLog.fromFirestore(log);
+
+            return _buildLogTile(
+              accessLog,
+              colors,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<QueryDocumentSnapshot<Map<String, dynamic>>?> _getSelectedLock() async {
+    final locks = await _locksFuture;
+    return locks.docs.firstWhere(
+      (lock) => lock.id == _selectedLockId,
+      orElse: () => locks.docs.first,
+    );
+  }
+
+  Widget _buildLogTile(AccessLog log, ColorScheme colors) {
+    final color = _getAccessTypeColor(log.accessType, log.success, colors);
+    final label = _getAccessTypeLabel(log.accessType);
+    final icon = _getAccessTypeIcon(log.accessType, log.success);
+    final formattedTime = _formatDateTime(log.timestamp);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.outline),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              // Icon
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(width: 12),
+
+              // Details
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Icon(
-                          Icons.history,
-                          size: 48,
-                          color: AppColors.subtle,
-                        ),
-                        const SizedBox(height: 16),
                         Text(
-                          'No access logs found',
-                          style: TextStyle(
-                            color: AppColors.subtle,
-                            fontSize: 16,
+                          log.userName,
+                          style: GoogleFonts.inter(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          label,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: color,
                           ),
                         ),
                       ],
                     ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: _filteredEntries.length,
-                    itemBuilder: (context, index) {
-                      final entry = _filteredEntries[index];
-                      return _buildAccessLogTile(entry);
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterChip(String label) {
-    final isSelected = _selectedFilter == label;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedFilter = label;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.accent : AppColors.elevated,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? AppColors.accent : AppColors.border,
+                    const SizedBox(height: 4),
+                    Text(
+                      formattedTime,
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (log.details != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        log.details!,
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? AppColors.black : AppColors.white,
-            fontWeight: FontWeight.w500,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAccessLogTile(AccessLogEntry entry) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.elevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Icon(
-              _getIconForType(entry.type),
-              color: AppColors.accent,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry.name,
-                  style: const TextStyle(
-                    color: AppColors.white,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _formatTime(entry.timestamp),
-                  style: const TextStyle(
-                    color: AppColors.subtle,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: entry.isActive ? const Color(0xFF4CAF50) : AppColors.error,
-            ),
-          ),
-        ],
       ),
     );
   }
