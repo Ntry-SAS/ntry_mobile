@@ -1,8 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/user_helper.dart';
+import 'package:ntry_mobile/widgets/search_picker_sheet.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -34,10 +35,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _isLoading = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = authServiceInstance.currentUser;
       if (user == null) throw Exception('No authenticated user');
 
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+      await UserHelper().setUserProfile(user.uid, {
         'first_name': _firstNameController.text.trim(),
         'last_name': _lastNameController.text.trim(),
         'email': user.email,
@@ -45,6 +46,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         'hasCompletedOnboarding': true,
         'role': _roleIndex == 0 ? 'resident' : 'admin',
         'organization': _ownDevice ? 'Individual' : _selectedOrganization,
+        'ownDevice': _ownDevice,
+        'approvalStatus': 'pending',
       });
 
       // Refresh the auth service — the router will automatically redirect
@@ -119,25 +122,67 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
+                FormField<String>(
                   initialValue: _selectedOrganization,
-                  decoration: const InputDecoration(
-                    hintText: 'Select Organization',
-                    prefixIcon: Icon(Icons.business_outlined, size: 20),
-                  ),
-                  items: _organizations.map((String org) {
-                    return DropdownMenuItem<String>(
-                      value: org,
-                      child: Text(org, style: GoogleFonts.inter(fontSize: 14)),
-                    );
-                  }).toList(),
-                  onChanged: (String? newValue) {
-                    setState(() => _selectedOrganization = newValue);
-                  },
-                  validator: (value) =>
-                      _ownDevice ? null : value == null
+                  validator: (value) => _ownDevice
+                      ? null
+                      : value == null
                           ? 'Please select an organization'
                           : null,
+                  builder: (field) {
+                    return GestureDetector(
+                      onTap: () async {
+                        final result =
+                            await showModalBottomSheet<PickerOption>(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (ctx) => SearchPickerSheet(
+                            title: 'Select Organization',
+                            subtitle:
+                                'Find and select your organization.',
+                            searchHint: 'Search organizations...',
+                            itemIcon: Icons.business_outlined,
+                            optionsFuture: Future.value(
+                              _organizations
+                                  .map(
+                                    (o) =>
+                                        PickerOption(id: o, label: o),
+                                  )
+                                  .toList(),
+                            ),
+                            confirmLabel: 'Select',
+                          ),
+                        );
+                        if (result != null) {
+                          setState(
+                            () => _selectedOrganization = result.id,
+                          );
+                          field.didChange(result.id);
+                        }
+                      },
+                      child: InputDecorator(
+                        decoration: InputDecoration(
+                          hintText: 'Select Organization',
+                          prefixIcon: const Icon(
+                            Icons.business_outlined,
+                            size: 20,
+                          ),
+                          suffixIcon: const Icon(
+                            Icons.arrow_drop_down,
+                            size: 20,
+                          ),
+                          errorText: field.errorText,
+                        ),
+                        isEmpty: _selectedOrganization == null,
+                        child: _selectedOrganization != null
+                            ? Text(
+                                _selectedOrganization!,
+                                style: GoogleFonts.inter(fontSize: 14),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    );
+                  },
                 ),
               ],
               if (_roleIndex == 0)

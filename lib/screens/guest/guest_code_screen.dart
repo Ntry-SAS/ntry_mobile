@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/Database/lock_helper.dart';
+import 'package:ntry_mobile/Database/passkey_helper.dart';
 
 class GuestCodeScreen extends StatefulWidget {
   const GuestCodeScreen({super.key});
@@ -15,9 +17,6 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
       List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
   bool _isError = false;
-
-  // TODO: Replace with backend validation before production.
-  static const _validCode = '123456';
 
   @override
   void initState() {
@@ -68,9 +67,11 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
     if (code.length == 6) _submit(code);
   }
 
-  void _submit(String code) {
-    if (code == _validCode) {
-      context.push('/guest-qr');
+  Future<void> _submit(String code) async {
+    final lockId =
+      await PasskeyHelper().getLockIdFromPasskey(code);
+    if (lockId != null) {
+      context.push('/guest-qr', extra: code);
     } else {
       setState(() => _isError = true);
       HapticFeedback.mediumImpact();

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/screens/admin/access_log_screen.dart';
 import 'package:ntry_mobile/screens/admin/admin_home_screen.dart';
+import 'package:ntry_mobile/screens/admin/location_management_screen.dart';
 import 'package:ntry_mobile/screens/admin/lock_management_screen.dart';
 import 'package:ntry_mobile/screens/admin/manage_users_screen.dart';
 import 'package:ntry_mobile/screens/auth/login_screen.dart';
@@ -12,6 +13,7 @@ import 'package:ntry_mobile/screens/guest/guest_qr_screen.dart';
 import 'package:ntry_mobile/screens/resident/activity_screen.dart';
 import 'package:ntry_mobile/screens/resident/device_settings_screen.dart';
 import 'package:ntry_mobile/screens/resident/guest_management_screen.dart';
+import 'package:ntry_mobile/screens/auth/pending_approval_screen.dart';
 import 'package:ntry_mobile/screens/resident/resident_home_screen.dart';
 import 'package:ntry_mobile/screens/resident/profile_screen.dart';
 
@@ -27,6 +29,7 @@ GoRouter buildRouter(AuthService authService) {
       final hasProfile = authService.hasProfile;
       final location = state.matchedLocation;
       final isAdmin = authService.isAdmin;
+      final isPendingApproval = authService.isPendingApproval;
 
       // Not authenticated → allow login and guest routes only.
       if (!loggedIn) {
@@ -39,21 +42,25 @@ GoRouter buildRouter(AuthService authService) {
         return location == '/onboarding' ? null : '/onboarding';
       }
 
-      // Authenticated with a complete profile.
+      // Has profile but pending/denied → force /pending screen.
+      if (isPendingApproval) {
+        return location == '/pending' ? null : '/pending';
+      }
+
+      // Approved user — redirect away from auth/pending screens.
+      if (location == '/login' ||
+          location == '/onboarding' ||
+          location == '/pending' ||
+          location == '/'
+          ) {
+        return isAdmin ? '/admin-home' : '/home';
+      }
+
+      // Enforce role-based route boundaries.
       if (isAdmin) {
-        // Admins cannot access resident or shared-profile-under-home routes.
         if (location.startsWith('/home')) return '/admin-home';
-        // Send admins away from login/onboarding.
-        if (location == '/login' || location == '/onboarding') {
-          return '/admin-home';
-        }
       } else {
-        // Residents cannot access admin routes.
         if (location.startsWith('/admin-home')) return '/home';
-        // Send residents away from login/onboarding.
-        if (location == '/login' || location == '/onboarding') {
-          return '/home';
-        }
       }
 
       return null;
@@ -67,6 +74,10 @@ GoRouter buildRouter(AuthService authService) {
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/pending',
+        builder: (context, state) => const PendingApprovalScreen(),
       ),
 
       // ── Guest ────────────────────────────────────────────────────────
@@ -98,7 +109,7 @@ GoRouter buildRouter(AuthService authService) {
           ),
           GoRoute(
             path: 'guests',
-            builder: (context, state) => const GuestManagementScreen(),
+            builder: (context, state) => GuestManagementScreen(lockId: authService.lockID ?? 'noLockFound',),
           ),
           GoRoute(
             path: 'settings',
@@ -118,12 +129,15 @@ GoRouter buildRouter(AuthService authService) {
           ),
           GoRoute(
             path: 'access-log',
-            builder: (context, state) => const AccessLogScreen(),
+            builder: (context, state) =>
+                AccessLogScreen(lockId: state.uri.queryParameters['lockId']),
           ),
           GoRoute(
             path: 'lock-management',
             builder: (context, state) => const LockManagementScreen(),
           ),
+          GoRoute(path: 'location-management',
+          builder: (context, state) => const LocationManagementScreen(),)
         ],
       ),
     ],
