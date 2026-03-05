@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/screens/admin/add_lock_screen.dart';
@@ -112,7 +113,16 @@ class _LockTile extends StatelessWidget {
       ),
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text('Room: $room'),
-      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Access Log',
+            icon: const Icon(Icons.history),
+            onPressed: () => context.push('/admin-home/access-log?lockId=${doc.id}'),
+          ),
+        ],
+      ),
       onTap: () {
         Navigator.push(
           context,
