@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
 
 class LockHelper {
@@ -19,6 +20,20 @@ class LockHelper {
       .collection('locks')
       .where('organization', isEqualTo: org)
       .get();
+
+  Future<QuerySnapshot<Map<String, dynamic>>> getByIds(List<String> lockIds) {
+    if (lockIds.isEmpty) {
+      return _firestore
+          .collection('locks')
+          .where(FieldPath.documentId, whereIn: ['__none__'])
+          .get();
+    }
+
+    return _firestore
+        .collection('locks')
+        .where(FieldPath.documentId, whereIn: lockIds)
+        .get();
+  }
 
   /// Create a new lock document and return its reference.
   Future<DocumentReference<Map<String, dynamic>>> create(
@@ -52,10 +67,14 @@ class LockHelper {
 
 
   /// Set the lock back to the locked state.
-  Future<void> relock(String lockId) => _firestore
-      .collection('locks')
-      .doc(lockId)
-      .set({'unlocked': false, 'status': 'locked'}, SetOptions(merge: true));
+  Future<void> relock(String lockId) =>
+      _firestore.collection('locks').doc(lockId).set(
+        {
+          'unlocked': false,
+          'status': 'locked',
+        },
+        SetOptions(merge: true),
+      );
 
   Future<int?> getGuestPassMaxDuration(String lockId) async {
     final firestore = FirebaseFirestore.instance;
@@ -78,61 +97,91 @@ class LockHelper {
 
       final locationData = locationDoc.data();
       final maxDuration = locationData?['guestPassMaxDurationHours'] as int?;
-      // print("maxDuration: $maxDuration");
       return maxDuration;
     } catch (e) {
       return null;
     }
   }
 
-  // Future<Map<String, dynamic>?> findGuestByPasskey(String passkey) async {
-    // try {
-      // print("Searching for passkey: $passkey");
+  /// Log an unlock event to the access log.
+  /// This should be called whenever a lock is successfully unlocked.
+  Future<void> logUnlock({
+    required String lockId,
+    required String lockName,
+    required String userId,
+    required String userName,
+    String? details,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: userId,
+      userName: userName,
+      accessType: 'unlock',
+      success: true,
+      details: details,
+    );
+  }
 
-      //   try {
-      //     final query = await FirebaseFirestore.instance
-      //       .collectionGroup('guests')
-      //       .where('passkey', isEqualTo: passkey)
-      //       .limit(1)
-      //       .get();
-      //   } catch (e) {
-      //     print("Error: $e");
-      //   }
+  /// Log a lock event to the access log.
+  /// This should be called whenever a lock is successfully locked.
+  Future<void> logLock({
+    required String lockId,
+    required String lockName,
+    required String userId,
+    required String userName,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: userId,
+      userName: userName,
+      accessType: 'lock',
+      success: true,
+    );
+  }
 
-        // if (query.docs.isEmpty) {
-        //   print("could not find lock");
-        //   return null;
-        // }
+  /// Log a failed access attempt.
+  /// This should be called when an unauthorized access attempt is made.
+  Future<void> logFailedAttempt({
+    required String lockId,
+    required String lockName,
+    required String userId,
+    required String userName,
+    String? details,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: userId,
+      userName: userName,
+      accessType: 'failed_attempt',
+      success: false,
+      details: details,
+    );
+  }
 
-        // final doc = query.docs.first;
-
-        // print("Found guest in lock: ${doc.reference.parent.parent?.id}");
-
-        // return {
-        //   'lockId': doc.reference.parent.parent?.id,
-        //   'guestId': doc.id,
-        //   'data': doc.data(),
-        // };
-
-
-      // print("Docs found: ${query.docs.length}");
-    // } catch (e) {
-    //   return null;
-    // }
-//     try {
-//   print("Before query");
-
-//   final query = await FirebaseFirestore.instance
-//       .collectionGroup('guests')
-//       .where('passkey', isEqualTo: passkey)
-//       .limit(1)
-//       .get();
-
-//   print("After query");
-//   print("Docs found: ${query.docs.length}");
-// } catch (e) {
-//   print("ERROR: $e");
-// }
-  
-//   }
+  /// Log a guest access event.
+  /// This should be called when a guest successfully accesses the lock.
+  Future<void> logGuestAccess({
+    required String lockId,
+    required String lockName,
+    required String guestId,
+    required String guestName,
+    String? details,
+  }) async {
+    final accessLogHelper = AccessLogHelper();
+    await accessLogHelper.logAccess(
+      lockId: lockId,
+      lockName: lockName,
+      userId: guestId,
+      userName: guestName,
+      accessType: 'guest_access',
+      success: true,
+      details: details,
+    );
+  }
 }

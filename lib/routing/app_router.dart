@@ -129,7 +129,8 @@ GoRouter buildRouter(AuthService authService) {
           ),
           GoRoute(
             path: 'access-log',
-            builder: (context, state) => const AccessLogScreen(),
+            builder: (context, state) =>
+                AccessLogScreen(lockId: state.uri.queryParameters['lockId']),
           ),
           GoRoute(
             path: 'lock-management',
