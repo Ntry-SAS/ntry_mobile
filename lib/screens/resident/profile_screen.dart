@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ntry_mobile/auth/auth_service.dart';
-import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/database/user_helper.dart';
+import 'package:ntry_mobile/providers/lock_provider.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
-import 'dart:io';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -24,43 +20,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _dormController = TextEditingController();
 
   final UserHelper _userHelper = UserHelper();
 
-  String _role = '';
-  String? _photoUrl;
+  bool _hasChanges = false;
+  late String _originalName;
 
   @override
   void initState() {
     super.initState();
-    _loadUserData();
+    _originalName = userProviderInstance.displayName;
+    _usernameController.text = _originalName;
+    _usernameController.addListener(_onNameChanged);
+    _loadStaticData();
   }
 
-  Future<void> _loadUserData() async {
+  void _onNameChanged() {
+    final changed = _usernameController.text.trim() != _originalName.trim();
+    if (changed != _hasChanges) setState(() => _hasChanges = changed);
+  }
+
+  Future<void> _loadStaticData() async {
     final user = _auth.currentUser;
     if (user == null) return;
 
     final doc = await _userHelper.getUser(user.uid);
-
     if (!doc.exists) return;
 
     final data = doc.data();
     if (data == null) return;
 
-    final first = data['first_name'] ?? '';
-    final last = data['last_name'] ?? '';
-
-    _usernameController.text = '$first $last'.trim();
-    _emailController.text = data['email'] ?? '';
-    _dormController.text = data['dorm'] ?? '';
-    _role = data['role'] ?? '';
-    _photoUrl = data['photoUrl'];
-
-    setState(() {});
+    if (!mounted) return;
+    setState(() {
+      _emailController.text = data['email'] ?? '';
+    });
   }
-  
-
 
   Future<void> _saveChanges() async {
     if (!_formKey.currentState!.validate()) return;
@@ -87,57 +81,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'last_name': lastName,
     };
 
-  
-
     try {
       await _firestore.collection('users').doc(user.uid).update(updates);
 
+      if (!mounted) return;
+      setState(() {
+        _originalName = _usernameController.text.trim();
+        _hasChanges = false;
+      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Profile updated')));
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Error: $e')));
     }
   }
 
-  Future<void> _pickProfilePicture() async {
-    final user= _auth.currentUser;
-    if (user == null) return;
-     
-     final picker = ImagePicker();
-     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-     if (pickedFile == null) return;
-
-     final file = File(pickedFile.path);
-
-     final storageRef = FirebaseStorage.instance
-      .ref()
-      .child('profile_pictures')
-      .child('${user.uid}.jpg');
-      await storageRef.putFile(file);
-
-      final downloadUrl = await storageRef.getDownloadURL();
-
-      final userDoc = _firestore.collection('users').doc(user.uid);
-
-      await userDoc.update({
-  'photoUrl': downloadUrl,
-});
-
-      setState(() {
-        _photoUrl = downloadUrl;
-      });
-
-
-  }
-
   @override
   void dispose() {
+    _usernameController.removeListener(_onNameChanged);
     _usernameController.dispose();
     _emailController.dispose();
-    _dormController.dispose();
     super.dispose();
   }
 
@@ -145,80 +112,112 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              const SizedBox(height: 20),
+      body: AnimatedBuilder(
+        animation: Listenable.merge([
+          userProviderInstance,
+          lockProviderInstance,
+        ]),
+        builder: (context, _) => SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                const SizedBox(height: 20),
 
-              GestureDetector(
-  onTap: _pickProfilePicture,
-  child: CircleAvatar(
-    radius: 50,
-    backgroundImage: _photoUrl != null
-        ? NetworkImage(_photoUrl!) as ImageProvider
-        : const AssetImage('assets/profile_placeholder.jpg'),
-  ),
-),
-
-              const SizedBox(height: 30),
-
-              TextFormField(
-                controller: _usernameController,
-                decoration: const InputDecoration(
-                  labelText: 'Full Name',
-                  prefixIcon: Icon(Icons.person),
-                  border: OutlineInputBorder(),
+                CircleAvatar(
+                  radius: 50,
+                  child: const Icon(Icons.person, size: 50),
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Enter your name';
-                  }
-                  return null;
-                },
-              ),
 
-              const SizedBox(height: 20),
+                const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _emailController,
-                readOnly: true,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(Icons.email),
-                  border: OutlineInputBorder(),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (userProviderInstance.organization != null) ...[
+                          Text(
+                            userProviderInstance.organization!,
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('·'),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          (userProviderInstance.role ?? '').isEmpty
+                              ? ''
+                              : '${userProviderInstance.role![0].toUpperCase()}${userProviderInstance.role!.substring(1)}',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 20),
+                const SizedBox(height: 24),
 
-              if (_role == 'resident') ...[
-  const SizedBox(height: 20),
-
-  TextFormField(
-    controller: _dormController,
-    readOnly: true,
-    enabled: false,
-    decoration: const InputDecoration(
-      labelText: 'Dorm',
-      prefixIcon: Icon(Icons.home),
-      border: OutlineInputBorder(),
-    ),
-  ),
-],
-
-              const SizedBox(height: 30),
-
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _saveChanges,
-                  child: const Text('Save Changes'),
+                TextFormField(
+                  controller: _usernameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Full Name',
+                    prefixIcon: Icon(Icons.person),
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Enter your name';
+                    }
+                    return null;
+                  },
                 ),
-              ),
-            ],
+
+                const SizedBox(height: 20),
+
+                TextFormField(
+                  controller: _emailController,
+                  readOnly: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    prefixIcon: Icon(Icons.email),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                if (userProviderInstance.role == 'resident') ...[
+                  TextFormField(
+                    readOnly: true,
+                    enabled: false,
+                    controller: TextEditingController(
+                      text: lockProviderInstance.room ?? '',
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Room',
+                      prefixIcon: Icon(Icons.home),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                ],
+
+                if (_hasChanges)
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _saveChanges,
+                      child: const Text('Save Changes'),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
