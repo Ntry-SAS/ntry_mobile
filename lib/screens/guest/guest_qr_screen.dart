@@ -7,24 +7,48 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 class GuestQRScreen extends StatefulWidget {
   final String code;
+  final DateTime? expiresAt;
 
-  const GuestQRScreen({super.key, required this.code});
+  const GuestQRScreen({
+    super.key,
+    required this.code,
+    this.expiresAt,
+  });
+
 
   @override
   State<GuestQRScreen> createState() => _GuestQRScreenState();
 }
 
 class _GuestQRScreenState extends State<GuestQRScreen> {
-  static const _totalSeconds = 7;
+  
 
-  int _remainingSeconds = _totalSeconds;
+  int _remainingSeconds = 0;
   bool _isExpired = false;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    
+    final expiresAt = widget.expiresAt;
+
+    if (expiresAt == null) {
+      // No expiry set — treat as non-expiring (timer never starts).
+      return;
+    }
+
+    final remaining = expiresAt.difference(DateTime.now()).inSeconds;
+
+    if (remaining <= 0) {
+      // Already expired before the screen even opened.
+      _isExpired = true;
+      return;
+    }
+
+    _remainingSeconds = remaining;
     _timer = Timer.periodic(const Duration(seconds: 1), _onTick);
+    
   }
 
   void _onTick(Timer timer) {
@@ -57,6 +81,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
     final colors = Theme.of(context).colorScheme;
     final screenHeight = MediaQuery.of(context).size.height;
     final qrSize = (screenHeight * 0.28).clamp(140.0, 240.0);
+    final hasExpiry = widget.expiresAt != null;
 
     return Scaffold(
       backgroundColor: colors.surface,
@@ -66,45 +91,48 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
           child: Column(
             children: [
               const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  border: Border.all(color: colors.outline),
-                  borderRadius: BorderRadius.circular(12),
-                  color: colors.surface,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _isExpired ? Icons.timer_off : Icons.access_time,
-                      color: _isExpired ? colors.error : colors.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isExpired ? 'Code Expired' : 'Time Remaining',
-                      style: GoogleFonts.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: colors.onSurface,
-                        letterSpacing: -0.2,
+              if (hasExpiry) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: colors.outline),
+                    borderRadius: BorderRadius.circular(12),
+                    color: colors.surface,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _isExpired ? Icons.timer_off : Icons.access_time,
+                        color: _isExpired ? colors.error : colors.primary,
+                        size: 20,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        _isExpired ? 'Code Expired' : 'Time Remaining',
+                        style: GoogleFonts.inter(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurface,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _isExpired ? '0:00:00' : _formatTime(_remainingSeconds),
-                style: GoogleFonts.inter(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w600,
-                  color: _isExpired ? colors.error : colors.primary,
-                  letterSpacing: -0.5,
+                const SizedBox(height: 4),
+                Text(
+                  _isExpired ? '0:00:00' : _formatTime(_remainingSeconds),
+                  style: GoogleFonts.inter(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w600,
+                    color: _isExpired ? colors.error : colors.primary,
+                    letterSpacing: -0.5,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
+              ],
               Expanded(
                 child: Center(
                   child: _isExpired
