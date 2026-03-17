@@ -26,4 +26,28 @@ class PasskeyHelper {
       return null;
     }
   }
+
+  Future<Map<String, dynamic>?> validatePasskey(String passkey) async {
+    try {
+      final doc =
+          await _firestore.collection('passkeys').doc(passkey).get();
+
+      if (!doc.exists) return null;
+
+      final data = doc.data()!;
+
+      final Timestamp endTimestamp = data['endTime'];
+      final DateTime endTime = endTimestamp.toDate();
+
+      final bool revoked = data['revoked'] ?? false;
+
+      if (revoked) return null;
+
+      if (DateTime.now().isAfter(endTime)) return null;
+
+      return data;
+    } catch (e) {
+      return null;
+    }
+  }
 }
