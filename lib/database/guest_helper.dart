@@ -34,6 +34,7 @@ class GuestHelper {
     await _firestore.collection('passkeys').doc(passkey).set({
       'lockId': lockId,
       'createdAt': FieldValue.serverTimestamp(),
+      'revoked': false,
     });
 
   } catch (e) {

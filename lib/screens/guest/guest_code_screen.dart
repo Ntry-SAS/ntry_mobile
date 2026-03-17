@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -13,8 +14,10 @@ class GuestCodeScreen extends StatefulWidget {
 }
 
 class _GuestCodeScreenState extends State<GuestCodeScreen> {
-  final List<TextEditingController> _controllers =
-      List.generate(6, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    6,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
   bool _isError = false;
 
@@ -31,7 +34,6 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
         return KeyEventResult.ignored;
       };
     }
-
   }
 
   @override
@@ -68,13 +70,19 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
   }
 
   Future<void> _submit(String code) async {
-    final lockId =
-      await PasskeyHelper().getLockIdFromPasskey(code);
-    if (lockId != null) {
-      context.push('/guest-qr', extra: code);
+    final result = await PasskeyHelper().validatePasskey(code);
+
+    if (result != null) {
+      context.push(
+        '/guest-qr',
+        extra: {
+          'code': code,
+          'endTime': (result['endTime'] as Timestamp).toDate(),
+        },
+      );
     } else {
       setState(() => _isError = true);
-      HapticFeedback.mediumImpact();
+
       for (final c in _controllers) {
         c.clear();
       }
@@ -131,10 +139,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
                 padding: const EdgeInsets.only(top: 16),
                 child: Text(
                   'Invalid code. Please try again.',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    color: colors.error,
-                  ),
+                  style: GoogleFonts.inter(fontSize: 13, color: colors.error),
                 ),
               ),
             ),
@@ -179,7 +184,10 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
           enabledBorder: defaultBorder,
           focusedBorder: OutlineInputBorder(
             borderRadius: radius,
-            borderSide: BorderSide(color: _isError ? colors.error : colors.primary, width: 2),
+            borderSide: BorderSide(
+              color: _isError ? colors.error : colors.primary,
+              width: 2,
+            ),
           ),
         ),
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
