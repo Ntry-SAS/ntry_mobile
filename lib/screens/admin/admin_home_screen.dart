@@ -206,7 +206,7 @@ class AdminHomeScreen extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 32, color: colors.primary),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Text(
               title,
               textAlign: TextAlign.center,
@@ -216,7 +216,7 @@ class AdminHomeScreen extends StatelessWidget {
               ),
             ),
             if (badgeCount != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 2),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

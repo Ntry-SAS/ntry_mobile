@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
@@ -21,24 +23,56 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isUnlocked = false;
   bool _isLoading = false;
+  StreamSubscription<dynamic>? _logSub;
+  Timer? _unlockTimer;
 
   void _navigate(String route) {
     Navigator.of(context).pop();
     context.push(route);
   }
 
+  void _cancelUnlockWatcher() {
+    _logSub?.cancel();
+    _logSub = null;
+    _unlockTimer?.cancel();
+    _unlockTimer = null;
+  }
+
   Future<void> _unlockDoor(String lockId) async {
     final userId = authServiceInstance.currentUser?.uid;
-    if (userId == null) return;
+    if (userId == null || _isLoading) return;
     setState(() => _isLoading = true);
     try {
-      await LockHelper().addUnlockToPending(lockId, userId);
-      setState(() {
-        _isUnlocked = true;
-        _isLoading = false;
+      final logId = await LockHelper().addUnlockToPending(
+        lockId,
+        userId,
+        lockProviderInstance.name ?? lockId,
+        userProviderInstance.displayName,
+      );
+
+      // Stay orange until M5Stack sets status: "executed"
+      _logSub = LockHelper().streamLog(logId).listen((snap) {
+        final status = snap.data()?['status'] as String?;
+        if (status == 'executed' && mounted) {
+          _cancelUnlockWatcher();
+          setState(() {
+            _isLoading = false;
+            _isUnlocked = true;
+          });
+          Future.delayed(const Duration(seconds: 5), () {
+            if (mounted) setState(() => _isUnlocked = false);
+          });
+        }
       });
-      Future.delayed(const Duration(seconds: 5), () {
-        if (mounted) setState(() => _isUnlocked = false);
+
+      // Timeout — if the stack doesn't respond within 10 seconds
+      _unlockTimer = Timer(const Duration(seconds: 10), () {
+        if (!mounted) return;
+        _cancelUnlockWatcher();
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Lock did not respond. Try again.')),
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -48,6 +82,12 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
         );
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _cancelUnlockWatcher();
+    super.dispose();
   }
 
   Widget _buildScaffold({

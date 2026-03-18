@@ -74,10 +74,10 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
 
   Color _getAccessTypeColor(
     String accessType,
-    bool success,
+    String status,
     ColorScheme colors,
   ) {
-    if (!success) return colors.error;
+    if (status == 'failed') return colors.error;
     switch (accessType) {
       case 'unlock':
         return colors.primary;
@@ -105,8 +105,8 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
     }
   }
 
-  IconData _getAccessTypeIcon(String accessType, bool success) {
-    if (!success) return Icons.lock_clock;
+  IconData _getAccessTypeIcon(String accessType, String status) {
+    if (status == 'failed') return Icons.lock_clock;
     switch (accessType) {
       case 'unlock':
         return Icons.lock_open;
@@ -268,9 +268,9 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
   }
 
   Widget _buildLogTile(AccessLog log, ColorScheme colors) {
-    final color = _getAccessTypeColor(log.accessType, log.success, colors);
+    final color = _getAccessTypeColor(log.accessType, log.status, colors);
     final label = _getAccessTypeLabel(log.accessType);
-    final icon = _getAccessTypeIcon(log.accessType, log.success);
+    final icon = _getAccessTypeIcon(log.accessType, log.status);
     final formattedTime = _formatDateTime(log.timestamp);
 
     return Padding(
