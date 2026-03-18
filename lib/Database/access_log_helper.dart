@@ -9,7 +9,7 @@ class AccessLog {
   final String accessType; // 'unlock', 'lock', 'failed_attempt', etc.
   final DateTime timestamp;
   final String? details; // Optional details about the access
-  final bool success;
+  final String status; // 'pending' | 'executed' | 'failed'
 
   AccessLog({
     required this.id,
@@ -19,7 +19,7 @@ class AccessLog {
     required this.userName,
     required this.accessType,
     required this.timestamp,
-    required this.success,
+    required this.status,
     this.details,
   });
 
@@ -33,7 +33,7 @@ class AccessLog {
       userName: data['user_name'] as String? ?? 'Unknown',
       accessType: data['access_type'] as String,
       timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      success: data['success'] as bool? ?? true,
+      status: data['status'] as String? ?? 'executed',
       details: data['details'] as String?,
     );
   }
@@ -45,7 +45,7 @@ class AccessLog {
         'user_name': userName,
         'access_type': accessType,
         'timestamp': Timestamp.fromDate(timestamp),
-        'success': success,
+        'status': status,
         if (details != null) 'details': details,
       };
 }
@@ -60,7 +60,6 @@ class AccessLogHelper {
     required String userId,
     required String userName,
     required String accessType,
-    required bool success,
     String? details,
   }) =>
       _firestore.collection('access_logs').add({
@@ -70,7 +69,7 @@ class AccessLogHelper {
         'user_name': userName,
         'access_type': accessType,
         'timestamp': FieldValue.serverTimestamp(),
-        'success': success,
+        'status': accessType == 'failed_attempt' ? 'failed' : 'executed',
         if (details != null) 'details': details,
       });
 
@@ -145,87 +144,10 @@ class AccessLogHelper {
     final result = await _firestore
         .collection('access_logs')
         .where('lock_id', isEqualTo: lockId)
-        .where('access_type', isEqualTo: 'failed_attempt')
-        .where('success', isEqualTo: false)
+        .where('status', isEqualTo: 'failed')
         .where('timestamp', isGreaterThan: cutoff)
         .count()
         .get();
     return result.count ?? 0;
-  }
-
-  /// Add dummy data to the access logs collection for demo/testing purposes.
-  Future<void> addDummyData(String lockId, String lockName) async {
-    final now = DateTime.now();
-    final dummyLogs = [
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'user-1',
-        'user_name': 'Eli Manning',
-        'access_type': 'unlock',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(minutes: 5))),
-        'success': true,
-      },
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'guest-123',
-        'user_name': 'Guest - Sarah',
-        'access_type': 'guest_access',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(minutes: 25))),
-        'success': true,
-        'details': 'Via QR code',
-      },
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'user-1',
-        'user_name': 'Eli Manning',
-        'access_type': 'unlock',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 1))),
-        'success': true,
-      },
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'unknown-device',
-        'user_name': 'Unknown Device',
-        'access_type': 'failed_attempt',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 2))),
-        'success': false,
-        'details': 'Invalid credentials',
-      },
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'user-2',
-        'user_name': 'John Resident',
-        'access_type': 'unlock',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 3))),
-        'success': true,
-      },
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'guest-456',
-        'user_name': 'Guest - Mike',
-        'access_type': 'guest_access',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 4))),
-        'success': true,
-      },
-      {
-        'lock_id': lockId,
-        'lock_name': lockName,
-        'user_id': 'user-1',
-        'user_name': 'Eli Manning',
-        'access_type': 'lock',
-        'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 5))),
-        'success': true,
-      },
-    ];
-
-    for (final log in dummyLogs) {
-      await _firestore.collection('access_logs').add(log);
-    }
   }
 }
