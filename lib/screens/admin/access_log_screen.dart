@@ -73,49 +73,51 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
   }
 
   Color _getAccessTypeColor(
-    String accessType,
+    String method,
     String status,
     ColorScheme colors,
   ) {
     if (status == 'failed') return colors.error;
-    switch (accessType) {
-      case 'unlock':
+    switch (method) {
+      case 'manual':
         return colors.primary;
-      case 'lock':
+      case 'BLE':
+        return colors.primary;
+      case 'QR':
         return colors.tertiary;
-      case 'failed_attempt':
-        return colors.error;
+      case 'admin_override':
+        return colors.secondary;
       default:
         return colors.onSurfaceVariant;
     }
   }
 
-  String _getAccessTypeLabel(String accessType) {
-    switch (accessType) {
-      case 'unlock':
-        return 'Unlocked';
-      case 'lock':
-        return 'Locked';
-      case 'failed_attempt':
-        return 'Failed Attempt';
-      case 'guest_access':
-        return 'Guest Access';
+  String _getAccessTypeLabel(String method) {
+    switch (method) {
+      case 'manual':
+        return 'Manual';
+      case 'BLE':
+        return 'BLE';
+      case 'QR':
+        return 'QR';
+      case 'admin_override':
+        return 'Admin Override';
       default:
-        return accessType.replaceAll('_', ' ');
+        return method.replaceAll('_', ' ');
     }
   }
 
-  IconData _getAccessTypeIcon(String accessType, String status) {
+  IconData _getAccessTypeIcon(String method, String status) {
     if (status == 'failed') return Icons.lock_clock;
-    switch (accessType) {
-      case 'unlock':
+    switch (method) {
+      case 'manual':
         return Icons.lock_open;
-      case 'lock':
-        return Icons.lock;
-      case 'failed_attempt':
-        return Icons.error;
-      case 'guest_access':
-        return Icons.person;
+      case 'BLE':
+        return Icons.bluetooth;
+      case 'QR':
+        return Icons.qr_code;
+      case 'admin_override':
+        return Icons.admin_panel_settings;
       default:
         return Icons.info;
     }
@@ -268,10 +270,22 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
   }
 
   Widget _buildLogTile(AccessLog log, ColorScheme colors) {
-    final color = _getAccessTypeColor(log.accessType, log.status, colors);
-    final label = _getAccessTypeLabel(log.accessType);
-    final icon = _getAccessTypeIcon(log.accessType, log.status);
+    final color = _getAccessTypeColor(log.method, log.status, colors);
+    final label = _getAccessTypeLabel(log.method);
+    final icon = _getAccessTypeIcon(log.method, log.status);
     final formattedTime = _formatDateTime(log.timestamp);
+
+    final statusLabel = switch (log.status) {
+      'executed' => 'Granted',
+      'failed' => 'Denied',
+      'pending' => 'Pending',
+      _ => log.status,
+    };
+    final statusColor = switch (log.status) {
+      'executed' => colors.primary,
+      'failed' => colors.error,
+      _ => colors.outline,
+    };
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -306,7 +320,7 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          log.userName,
+                          log.visitorName ?? 'Resident',
                           style: GoogleFonts.inter(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -323,12 +337,25 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      formattedTime,
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          formattedTime,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          statusLabel,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: statusColor,
+                          ),
+                        ),
+                      ],
                     ),
                     if (log.details != null) ...[
                       const SizedBox(height: 4),

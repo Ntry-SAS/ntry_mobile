@@ -3,24 +3,24 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class AccessLog {
   final String id;
   final String lockId;
-  final String lockName;
   final String userId;
-  final String userName;
-  final String accessType; // 'unlock', 'lock', 'failed_attempt', etc.
+  final String? visitorName;
+  final String method; // 'manual', 'BLE', 'QR', 'admin_override'
   final DateTime timestamp;
   final String? details; // Optional details about the access
   final String status; // 'pending' | 'executed' | 'failed'
+  final String? deniedReason;
 
   AccessLog({
     required this.id,
     required this.lockId,
-    required this.lockName,
     required this.userId,
-    required this.userName,
-    required this.accessType,
+    required this.method,
     required this.timestamp,
     required this.status,
+    this.visitorName,
     this.details,
+    this.deniedReason,
   });
 
   factory AccessLog.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -28,25 +28,25 @@ class AccessLog {
     return AccessLog(
       id: doc.id,
       lockId: data['lock_id'] as String,
-      lockName: data['lock_name'] as String? ?? 'Unknown',
       userId: data['user_id'] as String,
-      userName: data['user_name'] as String? ?? 'Unknown',
-      accessType: data['access_type'] as String,
+      visitorName: data['visitor_name'] as String?,
+      method: data['method'] as String,
       timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
       status: data['status'] as String? ?? 'executed',
       details: data['details'] as String?,
+      deniedReason: data['denied_reason'] as String?,
     );
   }
 
   Map<String, dynamic> toFirestore() => {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': userId,
-        'user_name': userName,
-        'access_type': accessType,
+        if (visitorName != null) 'visitor_name': visitorName,
+        'method': method,
         'timestamp': Timestamp.fromDate(timestamp),
         'status': status,
         if (details != null) 'details': details,
+        if (deniedReason != null) 'denied_reason': deniedReason,
       };
 }
 
@@ -56,21 +56,22 @@ class AccessLogHelper {
   /// Log an access event for a specific lock.
   Future<void> logAccess({
     required String lockId,
-    required String lockName,
     required String userId,
-    required String userName,
-    required String accessType,
+    required String method,
+    required String status,
+    String? visitorName,
     String? details,
+    String? deniedReason,
   }) =>
       _firestore.collection('access_logs').add({
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': userId,
-        'user_name': userName,
-        'access_type': accessType,
+        if (visitorName != null) 'visitor_name': visitorName,
+        'method': method,
         'timestamp': FieldValue.serverTimestamp(),
-        'status': accessType == 'failed_attempt' ? 'failed' : 'executed',
+        'status': status,
         if (details != null) 'details': details,
+        if (deniedReason != null) 'denied_reason': deniedReason,
       });
 
   /// Stream all access logs for a specific lock, ordered by most recent first.
