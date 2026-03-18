@@ -217,7 +217,8 @@ ntry_mobile/
 │   │   ├── lock_status_card.dart       # Live lock status display card
 │   │   ├── lock_access_list.dart       # User access list + remove tile
 │   │   ├── lock_add_user_sheet.dart    # Bottom sheet to assign a user to a lock
-│   │   └── search_picker_sheet.dart    # Generic searchable bottom-sheet picker
+│   │   ├── search_picker_sheet.dart    # Generic searchable bottom-sheet picker
+│   │   └── access_log_view.dart        # Shared access log stream + tile renderer (used by admin & resident)
 │   ├── theme/
 │   │   ├── app_colors.dart         # Color palette constants
 │   │   ├── app_theme.dart          # MaterialApp theme definitions
@@ -290,7 +291,7 @@ This is the marquee feature — the resident walks up to the door with their pho
 
 **Cloud validation:** The M5Stack sends the detected UUID and the resident's JWT to a Firestore callable or publishes a validation request via MQTT to Google Cloud IoT Core. The cloud checks: (1) Does this UUID exist in `devices/`? (2) Is the `isRevoked` flag false? (3) Is the associated user account active? If all checks pass, the cloud publishes an `unlock` command back to the M5Stack over MQTT/TLS.
 
-**Physical action:** On receiving the MQTT unlock command, `servo_controller.py` drives the servo to lower the cloned ID card onto the door reader. Two seconds later, `auto_relock()` is called and the servo retracts the card. The event is written to `access_logs/` with `access_type: "unlock"`, the resident's display name, and a UTC timestamp.
+**Physical action:** On receiving the MQTT unlock command, `servo_controller.py` drives the servo to lower the cloned ID card onto the door reader. Two seconds later, `auto_relock()` is called and the servo retracts the card. The event is written to `access_logs/` with `method: "BLE"`, the resident's display name as `visitor_name`, and a UTC timestamp.
 
 ```
 Phone BLE broadcast
@@ -359,7 +360,7 @@ Guest holds QR to door camera
 
 An admin can trigger an emergency unlock from the Lock Management screen regardless of whether any resident is present or the app is active.
 
-Tapping "Force Unlock" on a lock row calls a Firestore write to `locks/{lockId}/pendingCommands` with `{ command: "unlock", requestedBy: adminUid, type: "admin_override", status: "pending", logId }`. The M5Stack listener picks this up, skips resident-credential validation (admin override bypasses the device/UUID check), and immediately drives the servo. The access log entry is updated to `status: "executed"` and `access_type: "unlock"` by the M5Stack.
+Tapping "Force Unlock" on a lock row calls a Firestore write to `locks/{lockId}/pendingCommands` with `{ command: "unlock", requestedBy: adminUid, type: "admin_override", status: "pending", logId }`. The M5Stack listener picks this up, skips resident-credential validation (admin override bypasses the device/UUID check), and immediately drives the servo. The access log entry is updated to `status: "executed"` and `method: "admin_override"` by the M5Stack.
 
 Admins can also issue a `"lockdown"` command that disables all BLE and QR entry until lifted. The M5Stack stores a `isLockedDown` flag in memory and checks it before processing any entry request.
 
@@ -391,7 +392,7 @@ Ntry uses a **Zero Local Trust** architecture. The edge device (M5Stack) is trea
 
 **MQTT security:** All M5Stack ↔ Cloud IoT Core communication runs over MQTT with TLS. The M5Stack authenticates to Cloud IoT Core using an RSA private key stored on-device. Commands arriving over any other channel are ignored.
 
-**Firebase Security Rules:** Firestore rules enforce role-based access. Residents can only read/write their own `users/` and `devices/` documents and their own `guestPasses/`. Admins have broader read access and can write to `locks/`. `access_logs/` is writable by authenticated users (for enqueue-time logs) and by the M5Stack service account (for execution-time logs); readable by admins only.
+**Firebase Security Rules:** Firestore rules enforce role-based access. Residents can only read/write their own `users/` and `devices/` documents and their own `guestPasses/`. Admins have broader read access and can write to `locks/`. `access_logs/` is writable by authenticated users (for enqueue-time logs) and by the M5Stack service account (for execution-time logs); readable by admins (all logs) and residents (own lock's logs only, scoped by `lock_id`).
 
 **Biometric gate:** The Flutter app requires biometric (FaceID/TouchID) or PIN authentication before displaying the Unlock button or the Guest Pass screens. This prevents someone who steals an unlocked phone from operating the door or generating guest passes.
 
@@ -533,7 +534,7 @@ Screen 2:  Login Screen
 
            RESIDENT FLOW
            Screen 6:  Resident Home (Unlock button + BLE status)
-               ├── Screen 7:  Activity (access log for this resident)
+               ├── Screen 7:  Activity (access log for this resident's lock, via shared AccessLogView widget)
                ├── Screen 8:  Guest Management (list + revoke)
                ├── Screen 9:  Device Settings (register device, BLE UUID)
                └── Screen 10: Profile
@@ -732,15 +733,17 @@ Append-only. Written by authenticated mobile clients (enqueue-time) and the M5St
 ```
 {
   lock_id: string,
-  lock_name: string,
   user_id: string,
-  user_name: string,
-  access_type: "unlock" | "lock" | "failed_attempt" | "guest_access",
+  visitor_name: string | null,                    // null for resident entries; guest name for QR/BLE guests
+  method: "manual" | "BLE" | "QR" | "admin_override",
   timestamp: timestamp,                           // FieldValue.serverTimestamp()
   status: "pending" | "executed" | "failed",      // app writes "pending"; M5Stack updates to "executed"
-  details: string | null                          // optional error details or context
+  denied_reason: string | null,                   // "expired" | "revoked" | "not_found" | "lockdown" | null
+  details: string | null                          // optional freeform context
 }
 ```
+
+**UI display mapping (status → label):** `"executed"` → "Granted", `"failed"` → "Denied", `"pending"` → "Pending". This mapping lives in `AccessLogView` — Firestore and firmware always use the raw values.
 
 ---
 
@@ -1203,7 +1206,7 @@ Production-ready `firestore.rules` must be deployed from `ntry_backend/` before 
 - Residents read only their own `users/` doc; admins read all within their org
 - Only admins write to `locks/` and `locations/`
 - Residents only create `pendingCommands` for their own lock; M5Stack service account deletes them
-- `access_logs/` is append-only; writable by authenticated users and the M5Stack service account
+- `access_logs/` is append-only; writable by authenticated users and the M5Stack service account; residents may read docs where `lock_id == their assigned lockId`
 - `locks/{lockId}/guests/` read/write is scoped to the lock owner
 
 Deploy: `firebase deploy --only firestore:rules`
