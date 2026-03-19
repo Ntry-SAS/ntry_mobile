@@ -73,6 +73,7 @@ class LockHelper {
         await _rtdb.ref('locks/$lockId/pendingCommand').set({
           'command': 'unlock',
           'requestedBy': userId,
+          'requesterName': userName,
           'status': 'pending',
           'logId': logRef.id,
         });
@@ -84,6 +85,7 @@ class LockHelper {
             .add({
               'command': 'unlock',
               'requestedBy': userId,
+              'requesterName': userName,
               'type': 'resident',
               'requestedAt': FieldValue.serverTimestamp(),
               'status': 'pending',
