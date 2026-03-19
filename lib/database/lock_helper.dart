@@ -115,11 +115,9 @@ class LockHelper {
     final accessLogHelper = AccessLogHelper();
     await accessLogHelper.logAccess(
       lockId: lockId,
-      lockName: lockName,
       userId: userId,
-      userName: userName,
-      accessType: 'unlock',
-      success: true,
+      method: 'manual',
+      status: 'granted',
       details: details,
     );
   }
@@ -135,11 +133,9 @@ class LockHelper {
     final accessLogHelper = AccessLogHelper();
     await accessLogHelper.logAccess(
       lockId: lockId,
-      lockName: lockName,
       userId: userId,
-      userName: userName,
-      accessType: 'lock',
-      success: true,
+      method: 'admin_override',
+      status: 'granted',
     );
   }
 
@@ -155,11 +151,10 @@ class LockHelper {
     final accessLogHelper = AccessLogHelper();
     await accessLogHelper.logAccess(
       lockId: lockId,
-      lockName: lockName,
       userId: userId,
-      userName: userName,
-      accessType: 'failed_attempt',
-      success: false,
+      method: 'BLE',
+      status: 'denied',
+      deniedReason: 'not_found',
       details: details,
     );
   }
@@ -176,11 +171,10 @@ class LockHelper {
     final accessLogHelper = AccessLogHelper();
     await accessLogHelper.logAccess(
       lockId: lockId,
-      lockName: lockName,
       userId: guestId,
-      userName: guestName,
-      accessType: 'guest_access',
-      success: true,
+      visitorName: guestName,
+      method: 'QR',
+      status: 'granted',
       details: details,
     );
   }

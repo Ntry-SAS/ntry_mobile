@@ -72,53 +72,55 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
     }
   }
 
-  Color _getAccessTypeColor(
-    String accessType,
-    bool success,
-    ColorScheme colors,
-  ) {
-    if (!success) return colors.error;
-    switch (accessType) {
-      case 'unlock':
-        return colors.primary;
-      case 'lock':
-        return colors.tertiary;
-      case 'failed_attempt':
-        return colors.error;
+  Color _getStatusColor(String status, ColorScheme colors) {
+    if (status == 'denied') return colors.error;
+    return colors.primary;
+  }
+
+  String _getMethodLabel(String method) {
+    switch (method) {
+      case 'BLE':
+        return 'BLE';
+      case 'manual':
+        return 'Manual';
+      case 'QR':
+        return 'QR';
+      case 'admin_override':
+        return 'Admin Override';
       default:
-        return colors.onSurfaceVariant;
+        return method;
     }
   }
 
-  String _getAccessTypeLabel(String accessType) {
-    switch (accessType) {
-      case 'unlock':
-        return 'Unlocked';
-      case 'lock':
-        return 'Locked';
-      case 'failed_attempt':
-        return 'Failed Attempt';
-      case 'guest_access':
-        return 'Guest Access';
+  String _getStatusLabel(String status) {
+    switch (status) {
+      case 'granted':
+        return 'Granted';
+      case 'denied':
+        return 'Denied';
       default:
-        return accessType.replaceAll('_', ' ');
+        return status;
     }
   }
 
-  IconData _getAccessTypeIcon(String accessType, bool success) {
-    if (!success) return Icons.lock_clock;
-    switch (accessType) {
-      case 'unlock':
-        return Icons.lock_open;
-      case 'lock':
-        return Icons.lock;
-      case 'failed_attempt':
-        return Icons.error;
-      case 'guest_access':
-        return Icons.person;
+  String _getDeniedReasonLabel(String deniedReason) {
+    switch (deniedReason) {
+      case 'expired':
+        return 'Expired';
+      case 'revoked':
+        return 'Revoked';
+      case 'not_found':
+        return 'Not Found';
+      case 'lockdown':
+        return 'Lockdown';
       default:
-        return Icons.info;
+        return deniedReason;
     }
+  }
+
+  IconData _getStatusIcon(String status) {
+    if (status == 'denied') return Icons.lock_clock;
+    return Icons.lock_open;
   }
 
   @override
@@ -268,9 +270,11 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
   }
 
   Widget _buildLogTile(AccessLog log, ColorScheme colors) {
-    final color = _getAccessTypeColor(log.accessType, log.success, colors);
-    final label = _getAccessTypeLabel(log.accessType);
-    final icon = _getAccessTypeIcon(log.accessType, log.success);
+    final color = _getStatusColor(log.status, colors);
+    final statusLabel = _getStatusLabel(log.status);
+    final methodLabel = _getMethodLabel(log.method);
+    final icon = _getStatusIcon(log.status);
+    final visitorLabel = log.visitorName ?? 'Resident';
     final formattedTime = _formatDateTime(log.timestamp);
 
     return Padding(
@@ -306,14 +310,14 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          log.userName,
+                          visitorLabel,
                           style: GoogleFonts.inter(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
-                          label,
+                          statusLabel,
                           style: GoogleFonts.inter(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -324,12 +328,23 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      formattedTime,
+                      '$methodLabel • $formattedTime',
                       style: GoogleFonts.inter(
                         fontSize: 12,
                         color: colors.onSurfaceVariant,
                       ),
                     ),
+                    if (log.status == 'denied' && log.deniedReason != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Reason: ${_getDeniedReasonLabel(log.deniedReason!)}',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
                     if (log.details != null) ...[
                       const SizedBox(height: 4),
                       Text(

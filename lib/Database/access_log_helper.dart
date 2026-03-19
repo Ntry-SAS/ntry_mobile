@@ -3,23 +3,23 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class AccessLog {
   final String id;
   final String lockId;
-  final String lockName;
   final String userId;
-  final String userName;
-  final String accessType; // 'unlock', 'lock', 'failed_attempt', etc.
+  final String? visitorName;
+  final String method; // BLE, manual, QR, admin_override
+  final String status; // granted, denied
+  final String? deniedReason; // expired, revoked, not_found, lockdown
   final DateTime timestamp;
   final String? details; // Optional details about the access
-  final bool success;
 
   AccessLog({
     required this.id,
     required this.lockId,
-    required this.lockName,
     required this.userId,
-    required this.userName,
-    required this.accessType,
+    required this.method,
+    required this.status,
     required this.timestamp,
-    required this.success,
+    this.visitorName,
+    this.deniedReason,
     this.details,
   });
 
@@ -28,24 +28,24 @@ class AccessLog {
     return AccessLog(
       id: doc.id,
       lockId: data['lock_id'] as String,
-      lockName: data['lock_name'] as String? ?? 'Unknown',
       userId: data['user_id'] as String,
-      userName: data['user_name'] as String? ?? 'Unknown',
-      accessType: data['access_type'] as String,
+      visitorName: data['visitor_name'] as String?,
+      method: data['method'] as String? ?? 'manual',
+      status: data['status'] as String? ?? 'granted',
+      deniedReason: data['denied_reason'] as String?,
       timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      success: data['success'] as bool? ?? true,
       details: data['details'] as String?,
     );
   }
 
   Map<String, dynamic> toFirestore() => {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': userId,
-        'user_name': userName,
-        'access_type': accessType,
+        'visitor_name': visitorName,
+        'method': method,
+        'status': status,
+        'denied_reason': deniedReason,
         'timestamp': Timestamp.fromDate(timestamp),
-        'success': success,
         if (details != null) 'details': details,
       };
 }
@@ -56,21 +56,21 @@ class AccessLogHelper {
   /// Log an access event for a specific lock.
   Future<void> logAccess({
     required String lockId,
-    required String lockName,
     required String userId,
-    required String userName,
-    required String accessType,
-    required bool success,
+    required String method,
+    required String status,
+    String? visitorName,
+    String? deniedReason,
     String? details,
   }) =>
       _firestore.collection('access_logs').add({
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': userId,
-        'user_name': userName,
-        'access_type': accessType,
+        'visitor_name': visitorName,
+        'method': method,
+        'status': status,
+        'denied_reason': deniedReason,
         'timestamp': FieldValue.serverTimestamp(),
-        'success': success,
         if (details != null) 'details': details,
       });
 
@@ -145,8 +145,7 @@ class AccessLogHelper {
     final result = await _firestore
         .collection('access_logs')
         .where('lock_id', isEqualTo: lockId)
-        .where('access_type', isEqualTo: 'failed_attempt')
-        .where('success', isEqualTo: false)
+      .where('status', isEqualTo: 'denied')
         .where('timestamp', isGreaterThan: cutoff)
         .count()
         .get();
@@ -159,68 +158,68 @@ class AccessLogHelper {
     final dummyLogs = [
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'user-1',
-        'user_name': 'Eli Manning',
-        'access_type': 'unlock',
+        'visitor_name': null,
+        'method': 'manual',
+        'status': 'granted',
+        'denied_reason': null,
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(minutes: 5))),
-        'success': true,
       },
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'guest-123',
-        'user_name': 'Guest - Sarah',
-        'access_type': 'guest_access',
+        'visitor_name': 'Guest - Sarah',
+        'method': 'QR',
+        'status': 'granted',
+        'denied_reason': null,
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(minutes: 25))),
-        'success': true,
         'details': 'Via QR code',
       },
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'user-1',
-        'user_name': 'Eli Manning',
-        'access_type': 'unlock',
+        'visitor_name': null,
+        'method': 'BLE',
+        'status': 'granted',
+        'denied_reason': null,
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 1))),
-        'success': true,
       },
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'unknown-device',
-        'user_name': 'Unknown Device',
-        'access_type': 'failed_attempt',
+        'visitor_name': null,
+        'method': 'BLE',
+        'status': 'denied',
+        'denied_reason': 'not_found',
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 2))),
-        'success': false,
         'details': 'Invalid credentials',
       },
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'user-2',
-        'user_name': 'John Resident',
-        'access_type': 'unlock',
+        'visitor_name': null,
+        'method': 'manual',
+        'status': 'granted',
+        'denied_reason': null,
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 3))),
-        'success': true,
       },
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'guest-456',
-        'user_name': 'Guest - Mike',
-        'access_type': 'guest_access',
+        'visitor_name': 'Guest - Mike',
+        'method': 'QR',
+        'status': 'granted',
+        'denied_reason': null,
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 4))),
-        'success': true,
       },
       {
         'lock_id': lockId,
-        'lock_name': lockName,
         'user_id': 'user-1',
-        'user_name': 'Eli Manning',
-        'access_type': 'lock',
+        'visitor_name': null,
+        'method': 'admin_override',
+        'status': 'denied',
+        'denied_reason': 'lockdown',
         'timestamp': Timestamp.fromDate(now.subtract(const Duration(hours: 5))),
-        'success': true,
       },
     ];
 

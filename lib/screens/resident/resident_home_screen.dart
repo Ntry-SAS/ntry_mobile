@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/Database/access_log_helper.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/providers/lock_provider.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
@@ -33,6 +34,12 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     setState(() => _isLoading = true);
     try {
       await LockHelper().addUnlockToPending(lockId, userId);
+      await AccessLogHelper().logAccess(
+        lockId: lockId,
+        userId: userId,
+        method: 'manual',
+        status: 'granted',
+      );
       setState(() {
         _isUnlocked = true;
         _isLoading = false;
