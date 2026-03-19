@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:go_router/go_router.dart';
 
@@ -101,6 +102,10 @@ class _LoginScreenState extends State<LoginScreen>
     setState(() => _isLoading = true);
     try {
       await _authService.signInWithGoogle();
+    } on GoogleSignInException catch (e) {
+      _showError('Google sign-in failed: ${e.code.name}');
+    } on FirebaseAuthException catch (e) {
+      _showError(e.message ?? 'Google sign-in failed.');
     } catch (e) {
       _showError('Google sign-in failed. Please try again.');
     } finally {

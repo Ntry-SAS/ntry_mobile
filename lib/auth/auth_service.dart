@@ -2,13 +2,18 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show ChangeNotifier, kIsWeb;
+import 'package:flutter/foundation.dart'
+  show ChangeNotifier, TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:ntry_mobile/firebase_options.dart';
 
 /// Top-level instance initialized once in main.dart.
 late final AuthService authServiceInstance;
 
 class AuthService extends ChangeNotifier {
+  static const String _googleServerClientId =
+      '660294707735-k4kdd08vgitahfipn36n3pfjtgq938fd.apps.googleusercontent.com';
+
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
 
@@ -100,28 +105,34 @@ class AuthService extends ChangeNotifier {
 
   // ── Auth methods ──────────────────────────────────────────────────────
   Future<User?> signInWithGoogle() async {
-    try {
-      if (kIsWeb) {
-        final userCredential =
-            await _auth.signInWithPopup(GoogleAuthProvider());
-        return userCredential.user;
-      }
-
-      await _googleSignIn.initialize();
-      final GoogleSignInAccount googleUser =
-          await _googleSignIn.authenticate();
-
-      final googleAuth = googleUser.authentication;
-      final credential = GoogleAuthProvider.credential(
-        idToken: googleAuth.idToken,
-      );
-
-      final userCredential = await _auth.signInWithCredential(credential);
+    if (kIsWeb) {
+      final userCredential = await _auth.signInWithPopup(GoogleAuthProvider());
       return userCredential.user;
-    } catch (e) {
-      // Caller receives null and should surface an error to the user.
-      return null;
     }
+
+    final String? clientId =
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS)
+        ? DefaultFirebaseOptions.currentPlatform.iosClientId
+        : null;
+
+    await _googleSignIn.initialize(
+      clientId: clientId,
+      serverClientId: _googleServerClientId,
+    );
+
+    final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
+    final idToken = googleUser.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw FirebaseAuthException(
+        code: 'missing-google-id-token',
+        message: 'Google sign-in did not return an ID token.',
+      );
+    }
+
+    final credential = GoogleAuthProvider.credential(idToken: idToken);
+    final userCredential = await _auth.signInWithCredential(credential);
+    return userCredential.user;
   }
 
   Future<User?> signInWithEmail(String email, String password) async {
