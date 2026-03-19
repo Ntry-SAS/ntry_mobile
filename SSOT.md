@@ -312,22 +312,22 @@ Phone BLE broadcast
 
 The resident opens the app, passes biometric/PIN auth, and taps the large "Unlock" button on the home screen.
 
-The button triggers a write to Firestore: `locks/{lockId}/pendingCommands` with `{ command: "unlock", requestedBy: uid, type: "resident", requestedAt: timestamp, status: "pending" }`. The M5Stack has a real-time Firestore listener watching this collection. On detecting the new document, it fires the same cloud validation handshake as BLE (confirming the UID is still an active, non-revoked resident), then triggers the servo.
+The button triggers a write to **Firebase RTDB** at `locks/{lockId}/pendingCommand` (singular) with `{ command: "unlock", requestedBy: uid, status: "pending", logId }`. The M5Stack has a real-time RTDB stream listener (`setStreamCallback`) running on a dedicated FreeRTOS task — it fires the servo the instant the data arrives (~100–200ms). A Firestore fallback path (`locks/{lockId}/pendingCommands/{commandId}` subcollection, ~500ms poll) is available via a compile-time flag (`USE_RTDB 0` in firmware, `_useRtdb = false` in `LockHelper`).
 
-The app immediately writes an `access_logs/` entry (status `"pending"`) to create an audit record, then writes the `pendingCommands` document with the `logId` embedded. The M5Stack picks up the command, fires the servo, updates the log entry to `status: "executed"`, and deletes the command. The unlock button stays in a loading state until the M5Stack update is detected.
+The app first writes an `access_logs/` entry (status `"pending"`) to create an audit record, then writes the RTDB node with the `logId` embedded. The app optimistically assumes success and turns the button green after 1 second (as long as the RTDB write itself succeeded). The M5Stack fires the servo, updates `access_logs/{logId}` to `status: "executed"`, and deletes the RTDB node. If the log stream returns `status: "failed"` within that 1-second window, the app reverts and shows an error.
 
 ```
 Resident taps Unlock (post-biometric)
     → App writes access_logs/ entry (status: "pending")
-    → App writes locks/{lockId}/pendingCommands with logId
-    → App unlock button enters loading state
-    → M5Stack Firestore listener fires
-    → Cloud validation (UID check)
+    → App writes locks/{lockId}/pendingCommand (RTDB) with logId
+    → App unlock button enters loading state (orange)
+    → [~100ms] M5Stack RTDB stream callback fires
     → Servo lowers card
     → 2 seconds → auto-relock
     → M5Stack updates access_logs/{logId} (status: "executed")
-    → M5Stack deletes pendingCommand
-    → App detects status change → button turns green
+    → M5Stack deletes RTDB pendingCommand node
+    → [~1s after write] App optimistically turns green
+      (reverts if log stream returns status: "failed" first)
 ```
 
 ---
@@ -404,11 +404,11 @@ All cloud infrastructure runs under a single GCP project. Here is what is provis
 
 **Firebase Authentication** manages all user accounts. Residents self-register via the app using email/password or Google Sign-In. Admin accounts are created manually in the Firebase Console and tagged with a custom claim (`"role": "admin"`) using the Firebase Admin SDK. The app reads this claim after login to determine which dashboard to render.
 
-**Cloud Firestore** is the primary database. It uses real-time snapshot listeners so the app and the M5Stack both receive updates the moment data changes — no polling required. Security rules are defined in `firestore.rules` in the repo root. Collections are described in full in §11.
+**Cloud Firestore** is the primary database for persistent app data. The mobile app uses real-time snapshot listeners so app state stays in sync. Security rules are defined in `firestore.rules` in the repo root. Collections are described in full in §11.
 
-**Google Cloud IoT Core** is the MQTT broker that bridges the cloud and the M5Stack. The M5Stack is registered as a device in the IoT Core device registry. It subscribes to a command topic (`/devices/{deviceId}/commands/#`) and publishes telemetry to `/devices/{deviceId}/events`. The cloud backend publishes unlock/lockdown commands to the device command topic. IoT Core handles device authentication via RSA key pairs — no shared secrets.
+**Firebase Realtime Database (RTDB)** is used for the unlock command path (`locks/{lockId}/pendingCommand`). RTDB's persistent WebSocket connection gives the M5Stack sub-200ms command delivery via `setStreamCallback` on a dedicated FreeRTOS task — far faster than Firestore polling. RTDB is used only for this one node; all other data lives in Firestore.
 
-**Cloud Functions (optional / future):** Complex validation logic (e.g., checking JWT expiry, writing access logs atomically) can be moved to Firebase Cloud Functions if the direct Firestore-listener approach becomes a bottleneck.
+**Cloud Functions (optional / future):** Complex validation logic (e.g., checking JWT expiry, writing access logs atomically) can be moved to Firebase Cloud Functions if needed.
 
 ---
 
@@ -789,9 +789,22 @@ One document per physical lock/door.
 }
 ```
 
-**`locks/{lockId}/pendingCommands/{commandId}`** (subcollection)
+**`locks/{lockId}/pendingCommand`** (RTDB node — primary command transport)
 
-Used for app → M5Stack communication. M5Stack listens in real time and deletes documents after processing.
+Used for app → M5Stack communication. M5Stack listens via RTDB `setStreamCallback` on a dedicated FreeRTOS task. Node is overwritten (`.set()`) on each command; M5Stack deletes it after processing.
+
+```
+{
+  command: "unlock",
+  requestedBy: string,      // uid
+  status: "pending",
+  logId: string             // reference to access_logs/{logId}; M5Stack patches that doc on execution
+}
+```
+
+Swappable to Firestore via `USE_RTDB 0` (firmware) / `_useRtdb = false` (mobile). Firestore fallback path below.
+
+**`locks/{lockId}/pendingCommands/{commandId}`** (Firestore subcollection — fallback only)
 
 ```
 {
@@ -800,7 +813,7 @@ Used for app → M5Stack communication. M5Stack listens in real time and deletes
   type: "resident" | "admin_override",
   requestedAt: timestamp,
   status: "pending" | "executed",
-  logId: string             // reference to access_logs/{logId}; M5Stack updates that doc on execution
+  logId: string
 }
 ```
 
@@ -1104,7 +1117,7 @@ These are real issues encountered during development. Know them before you start
 
 **QR scanner blocking BLE scanner.** The M5Stack uses Arduino cooperative task scheduling (FreeRTOS tasks or loop-based polling). If QR frame capture takes too long in the main loop, BLE advertisement packets may be missed. Consider running BLE scanning and QR scanning on separate FreeRTOS tasks, or rate-limiting QR scan to 5 FPS.
 
-**Firestore polling latency on M5Stack.** The M5Stack polls for new `pendingCommands` documents on a timed interval (currently ~2 seconds). This means a manual app unlock may have up to a 2-second additional latency from the Firestore write to the M5Stack detecting and acting on it.
+**RTDB stream reconnect latency.** The M5Stack RTDB stream (`setStreamCallback`) can silently reconnect after idle timeout. The first command after a long idle period may take 2–3s while the stream reestablishes. Subsequent commands within the same session are ~100–200ms. Watch serial for `[RTDB] stream timeout — reconnecting`.
 
 **Admin user claim not reflected immediately.** After setting a custom `role: 'admin'` claim via the Admin SDK, the user's ID token is not updated until they sign out and sign back in. If an Admin logs in and sees the Resident dashboard, they need to sign out and sign in again.
 
@@ -1170,7 +1183,7 @@ As an alternative to BLE proximity, a resident could tap their NFC-enabled phone
 
 ---
 
-*Last updated: Sprint 4 - 3/5/26*
+*Last updated: Sprint 4 - 3/19/26*
 
 ---
 
@@ -1205,7 +1218,7 @@ Required package: `url_launcher`
 Production-ready `firestore.rules` must be deployed from `ntry_backend/` before launch. Rules enforce:
 - Residents read only their own `users/` doc; admins read all within their org
 - Only admins write to `locks/` and `locations/`
-- Residents only create `pendingCommands` for their own lock; M5Stack service account deletes them
+- Residents only write to `locks/{lockId}/pendingCommand` in RTDB for their own lock; M5Stack service account deletes it
 - `access_logs/` is append-only; writable by authenticated users and the M5Stack service account; residents may read docs where `lock_id == their assigned lockId`
 - `locks/{lockId}/guests/` read/write is scoped to the lock owner
 
