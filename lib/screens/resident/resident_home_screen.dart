@@ -50,35 +50,36 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
         userProviderInstance.displayName,
       );
 
-      // Stay orange until M5Stack sets status: "executed"
-      _logSub = LockHelper().streamLog(logId).listen((snap) {
-        final status = snap.data()?['status'] as String?;
-        if (status == 'executed' && mounted) {
-          _cancelUnlockWatcher();
-          setState(() {
-            _isLoading = false;
-            _isUnlocked = true;
-          });
-          Future.delayed(const Duration(seconds: 5), () {
-            if (mounted) setState(() => _isUnlocked = false);
-          });
-        }
-      });
-
-      // Timeout — if the stack doesn't respond within 10 seconds
-      _unlockTimer = Timer(const Duration(seconds: 10), () {
+      // RTDB write succeeded — optimistically go green after 1s.
+      // The M5Stack will fire as long as the write reached the server.
+      _unlockTimer = Timer(const Duration(seconds: 1), () {
         if (!mounted) return;
         _cancelUnlockWatcher();
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Lock did not respond. Try again.')),
-        );
+        setState(() {
+          _isLoading = false;
+          _isUnlocked = true;
+        });
+        Future.delayed(const Duration(seconds: 5), () {
+          if (mounted) setState(() => _isUnlocked = false);
+        });
+      });
+
+      // Watch for an explicit failure from the log before the timer fires.
+      _logSub = LockHelper().streamLog(logId).listen((snap) {
+        final status = snap.data()?['status'] as String?;
+        if (status == 'failed' && mounted) {
+          _cancelUnlockWatcher();
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Unlock failed. Please try again.')),
+          );
+        }
       });
     } catch (_) {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to unlock. Please try again.')),
+          const SnackBar(content: Text('Failed to send unlock. Please try again.')),
         );
       }
     }

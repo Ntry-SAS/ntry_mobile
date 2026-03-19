@@ -1,8 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:ntry_mobile/database/access_log_helper.dart';
+import 'package:firebase_database/firebase_database.dart';
 
 class LockHelper {
+  static const bool _useRtdb = true;  // true = RTDB, false = Firestore pendingCommands
+
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseDatabase _rtdb = FirebaseDatabase.instance;
 
   /// Stream a single lock document in real time.
   Stream<DocumentSnapshot<Map<String, dynamic>>> stream(String lockId) =>
@@ -58,27 +61,35 @@ class LockHelper {
   ) async {
     final logRef = await _firestore.collection('access_logs').add({
       'lock_id': lockId,
-      'lock_name': lockName,
       'user_id': userId,
-      'user_name': userName,
-      'access_type': 'unlock',
+      'visitor_name': userName,
+      'method': 'manual',
       'timestamp': FieldValue.serverTimestamp(),
       'status': 'pending',
     });
 
     try {
-      await _firestore
-          .collection('locks')
-          .doc(lockId)
-          .collection('pendingCommands')
-          .add({
-            'command': 'unlock',
-            'requestedBy': userId,
-            'type': 'resident',
-            'requestedAt': FieldValue.serverTimestamp(),
-            'status': 'pending',
-            'logId': logRef.id,
-          });
+      if (_useRtdb) {
+        await _rtdb.ref('locks/$lockId/pendingCommand').set({
+          'command': 'unlock',
+          'requestedBy': userId,
+          'status': 'pending',
+          'logId': logRef.id,
+        });
+      } else {
+        await _firestore
+            .collection('locks')
+            .doc(lockId)
+            .collection('pendingCommands')
+            .add({
+              'command': 'unlock',
+              'requestedBy': userId,
+              'type': 'resident',
+              'requestedAt': FieldValue.serverTimestamp(),
+              'status': 'pending',
+              'logId': logRef.id,
+            });
+      }
     } catch (e) {
       await logRef.update({'status': 'failed'});
       rethrow;
@@ -129,81 +140,4 @@ class LockHelper {
     }
   }
 
-  /// Log an unlock event to the access log.
-  /// This should be called whenever a lock is successfully unlocked.
-  Future<void> logUnlock({
-    required String lockId,
-    required String lockName,
-    required String userId,
-    required String userName,
-    String? details,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: userId,
-      userName: userName,
-      accessType: 'unlock',
-      details: details,
-    );
-  }
-
-  /// Log a lock event to the access log.
-  /// This should be called whenever a lock is successfully locked.
-  Future<void> logLock({
-    required String lockId,
-    required String lockName,
-    required String userId,
-    required String userName,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: userId,
-      userName: userName,
-      accessType: 'lock',
-    );
-  }
-
-  /// Log a failed access attempt.
-  /// This should be called when an unauthorized access attempt is made.
-  Future<void> logFailedAttempt({
-    required String lockId,
-    required String lockName,
-    required String userId,
-    required String userName,
-    String? details,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: userId,
-      userName: userName,
-      accessType: 'failed_attempt',
-      details: details,
-    );
-  }
-
-  /// Log a guest access event.
-  /// This should be called when a guest successfully accesses the lock.
-  Future<void> logGuestAccess({
-    required String lockId,
-    required String lockName,
-    required String guestId,
-    required String guestName,
-    String? details,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: guestId,
-      userName: guestName,
-      accessType: 'guest_access',
-      details: details,
-    );
-  }
 }
