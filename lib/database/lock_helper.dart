@@ -1,7 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_database/firebase_database.dart';
 
 class LockHelper {
+  static const bool _useRtdb = true;  // true = RTDB, false = Firestore pendingCommands
+
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseDatabase _rtdb = FirebaseDatabase.instance;
 
   /// Stream a single lock document in real time.
   Stream<DocumentSnapshot<Map<String, dynamic>>> stream(String lockId) =>
@@ -65,18 +69,27 @@ class LockHelper {
     });
 
     try {
-      await _firestore
-          .collection('locks')
-          .doc(lockId)
-          .collection('pendingCommands')
-          .add({
-            'command': 'unlock',
-            'requestedBy': userId,
-            'type': 'resident',
-            'requestedAt': FieldValue.serverTimestamp(),
-            'status': 'pending',
-            'logId': logRef.id,
-          });
+      if (_useRtdb) {
+        await _rtdb.ref('locks/$lockId/pendingCommand').set({
+          'command': 'unlock',
+          'requestedBy': userId,
+          'status': 'pending',
+          'logId': logRef.id,
+        });
+      } else {
+        await _firestore
+            .collection('locks')
+            .doc(lockId)
+            .collection('pendingCommands')
+            .add({
+              'command': 'unlock',
+              'requestedBy': userId,
+              'type': 'resident',
+              'requestedAt': FieldValue.serverTimestamp(),
+              'status': 'pending',
+              'logId': logRef.id,
+            });
+      }
     } catch (e) {
       await logRef.update({'status': 'failed'});
       rethrow;
