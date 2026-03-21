@@ -5,16 +5,10 @@ import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 import 'package:intl/intl.dart';
 
-
 class GuestManagementScreen extends StatelessWidget {
   final String lockId;
 
   const GuestManagementScreen({super.key, required this.lockId});
-
-  DateTime _calculateEndTime(String initTimeString) {
-    final initTime = DateTime.parse(initTimeString);
-    return initTime.add(const Duration(hours: 2));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +20,7 @@ class GuestManagementScreen extends StatelessWidget {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => CreateGuestPassScreen(lockId: lockId,),
+              builder: (context) => CreateGuestPassScreen(lockId: lockId),
             ),
           );
         },
@@ -47,10 +41,7 @@ class GuestManagementScreen extends StatelessWidget {
             return Center(
               child: Text(
                 'No guests found',
-                style: TextStyle(
-                  color: AppColors.subtle,
-                  fontSize: 16,
-                ),
+                style: TextStyle(color: AppColors.subtle, fontSize: 16),
               ),
             );
           }
@@ -65,12 +56,9 @@ class GuestManagementScreen extends StatelessWidget {
 
               final name = data['name'] as String? ?? 'N/A';
               final passkey = data['passkey'] as String? ?? 'N/A';
-              final initTime = data['initTime'] as String? ?? '';
 
-              DateTime? endTime;
-              if (initTime.isNotEmpty) {
-                endTime = _calculateEndTime(initTime);
-              }
+              final Timestamp? expTimestamp = data['expTime'] as Timestamp?;
+              DateTime? endTime = expTimestamp?.toDate();
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 16),
