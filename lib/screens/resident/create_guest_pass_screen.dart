@@ -87,13 +87,13 @@ class _CreateGuestPassScreenState extends State<CreateGuestPassScreen> {
       expiresAt: expiresAt,
     );
 
-    final cloudFunctions = CloudFunctions();
+    // final cloudFunctions = CloudFunctions();
 
-    await cloudFunctions.signGuestPass(
-    passId: pin,
-    lockId: widget.lockId,
-    expiresAt: expiresAt.millisecondsSinceEpoch,
-  );
+  //   await cloudFunctions.signGuestPass(
+  //   passId: pin,
+  //   lockId: widget.lockId,
+  //   expiresAt: expiresAt.millisecondsSinceEpoch,
+  // );
 
     if (mounted) Navigator.of(context).pop();
   } catch (e) {
