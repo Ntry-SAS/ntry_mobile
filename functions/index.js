@@ -1,10 +1,6 @@
-/**
- * Import function triggers from their respective submodules:
- */
-
+const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const {setGlobalOptions} = require("firebase-functions");
-// const { onRequest } = require("firebase-functions/https");
-const {onCall} = require("firebase-functions/v2/https");
+const {defineString} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 
 const admin = require("firebase-admin");
@@ -12,41 +8,37 @@ const jwt = require("jsonwebtoken");
 
 admin.initializeApp();
 
-const db = admin.firestore();
-const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_SECRET = defineString("JWT_SECRET");
 
 setGlobalOptions({maxInstances: 10});
 
-exports.signGuestPass = onCall(async (request) => {
-  try {
-    const {passId, lockId, expiresAt} = request.data;
+exports.signGuestPass = onDocumentCreated(
+    "passkeys/{passId}",
+    async (event) => {
+      try {
+        const data = event.data.data();
 
-    if (!passId || !lockId || !expiresAt) {
-      throw new Error("Missing required fields");
-    }
+        if (!data.expTime) {
+          throw new Error("Missing expTime");
+        }
 
-    const now = Date.now();
+        const expMillis = data.expTime.toMillis();
 
-    const payload = {
-      passId,
-      lockId,
-      iat: Math.floor(now / 1000), // convert from ms
-      exp: Math.floor(expiresAt / 1000), // convert from ms
-    };
+        const token = jwt.sign(
+            {
+              passId: event.params.passId,
+              lockId: data.lockId,
+              exp: Math.floor(expMillis / 1000),
+            },
+            JWT_SECRET.value(), // ✅ correct
+        );
 
-    const token = jwt.sign(payload, JWT_SECRET);
+        await event.data.ref.update({token});
 
-    await db.collection("guestPasses").doc(passId).set({
-      lockId,
-      expiresAt: admin.firestore.Timestamp.fromMillis(expiresAt),
-      token,
-      status: "active",
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    }, {merge: true});
-
-    return {success: true};
-  } catch (error) {
-    logger.error(error);
-    throw new Error("Failed to sign guest pass");
-  }
-});
+        return null;
+      } catch (error) {
+        logger.error("FULL ERROR:", error);
+        throw error;
+      }
+    },
+);

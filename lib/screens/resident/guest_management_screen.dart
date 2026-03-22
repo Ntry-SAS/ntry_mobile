@@ -55,7 +55,7 @@ class GuestManagementScreen extends StatelessWidget {
               final data = guests[index].data() as Map<String, dynamic>;
 
               final name = data['name'] as String? ?? 'N/A';
-              final passkey = data['passkey'] as String? ?? 'N/A';
+              final passkey = guests[index].id;
 
               final Timestamp? expTimestamp = data['expTime'] as Timestamp?;
               DateTime? endTime = expTimestamp?.toDate();
