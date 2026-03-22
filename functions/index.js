@@ -30,7 +30,7 @@ exports.signGuestPass = onDocumentCreated(
               lockId: data.lockId,
               exp: Math.floor(expMillis / 1000),
             },
-            JWT_SECRET.value(), // ✅ correct
+            JWT_SECRET.value(),
         );
 
         await event.data.ref.update({token});
