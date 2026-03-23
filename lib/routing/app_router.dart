@@ -88,7 +88,7 @@ GoRouter buildRouter(AuthService authService) {
       GoRoute(
         path: '/guest-qr',
         builder: (context, state) =>
-            GuestQRScreen(code: state.extra as String? ?? ''),
+            GuestQRScreen(passId: state.extra as String? ?? ''),
       ),
 
       // ── Shared ───────────────────────────────────────────────────────

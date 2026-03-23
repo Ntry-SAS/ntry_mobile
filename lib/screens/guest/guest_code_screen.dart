@@ -76,7 +76,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
       context.push(
         '/guest-qr',
         extra: {
-          'code': code,
+          'passId': result['docId'],
           'endTime': (result['endTime'] as Timestamp).toDate(),
         },
       );

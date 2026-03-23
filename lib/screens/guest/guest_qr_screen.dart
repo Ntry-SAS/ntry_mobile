@@ -6,9 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 class GuestQRScreen extends StatefulWidget {
-  final String code;
+  final String passId;
 
-  const GuestQRScreen({super.key, required this.code});
+  const GuestQRScreen({super.key, required this.passId});
 
   @override
   State<GuestQRScreen> createState() => _GuestQRScreenState();
@@ -193,7 +193,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
         border: Border.all(color: colors.outline, width: 2),
       ),
       child: QrImageView(
-        data: widget.code,
+        data: widget.passId,
         size: qrSize,
       ),
     );

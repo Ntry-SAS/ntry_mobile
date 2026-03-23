@@ -8,10 +8,7 @@ class PasskeyHelper {
   Future<String?> getLockIdFromPasskey(String passkey) async {
     try {
       print("checking passkey");
-      final doc = await _firestore
-          .collection('passkeys')
-          .doc(passkey)
-          .get();
+      final doc = await _firestore.collection('passkeys').doc(passkey).get();
 
       if (!doc.exists) {
         print("could not find passkey");
@@ -29,15 +26,21 @@ class PasskeyHelper {
 
   Future<Map<String, dynamic>?> validatePasskey(String passkey) async {
     try {
-      final doc =
-          await _firestore.collection('passkeys').doc(passkey).get();
+      final query = await _firestore
+          .collection('passkeys')
+          .where('passkey', isEqualTo: passkey)
+          .limit(1)
+          .get();
 
-      if (!doc.exists) return null;
+      if (query.docs.isEmpty) return null;
 
-      final data = doc.data()!;
+      final doc = query.docs.first;
+      final data = doc.data();
 
-      final Timestamp endTimestamp = data['endTime'];
-      final DateTime endTime = endTimestamp.toDate();
+      final Timestamp? expTimestamp = data['expTime'];
+      if (expTimestamp == null) return null;
+
+      final DateTime endTime = expTimestamp.toDate();
 
       final bool revoked = data['revoked'] ?? false;
 
@@ -45,7 +48,10 @@ class PasskeyHelper {
 
       if (DateTime.now().isAfter(endTime)) return null;
 
-      return data;
+      return {
+      ...data,
+      'docId': doc.id,
+      };
     } catch (e) {
       return null;
     }
