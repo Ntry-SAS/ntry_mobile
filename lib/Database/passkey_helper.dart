@@ -7,19 +7,25 @@ class PasskeyHelper {
   /// Returns null if it does not exist.
   Future<String?> getLockIdFromPasskey(String passkey) async {
     try {
-      print("checking passkey");
-      final doc = await _firestore.collection('passkeys').doc(passkey).get();
+      // print("checking passkey");
 
-      if (!doc.exists) {
-        print("could not find passkey");
+      final query = await _firestore
+          .collection('passkeys')
+          .where('passkey', isEqualTo: passkey)
+          .limit(1)
+          .get();
+
+      if (query.docs.isEmpty) {
+        // print("could not find passkey");
         return null;
       }
 
-      final data = doc.data();
-      print(data?['lockId'] as String?);
-      return data?['lockId'] as String?;
+      final data = query.docs.first.data();
+      // print(data['lockId']);
+
+      return data['lockId'] as String?;
     } catch (e) {
-      print('Error checking passkey: $e');
+      // print('Error checking passkey: $e');
       return null;
     }
   }
@@ -35,7 +41,7 @@ class PasskeyHelper {
       if (query.docs.isEmpty) return null;
 
       final doc = query.docs.first;
-      final data = doc.data() as Map<String, dynamic>;
+      final data = doc.data();
 
       final Timestamp? expTimestamp = data['expTime'];
       if (expTimestamp == null) return null;
@@ -51,7 +57,6 @@ class PasskeyHelper {
       final result = Map<String, dynamic>.from(data);
       result['docId'] = doc.id;
       return result;
-      
     } catch (e) {
       return null;
     }
