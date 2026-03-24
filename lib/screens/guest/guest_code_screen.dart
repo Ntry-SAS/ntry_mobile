@@ -1,9 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:ntry_mobile/Database/lock_helper.dart';
 import 'package:ntry_mobile/Database/passkey_helper.dart';
 
 class GuestCodeScreen extends StatefulWidget {
@@ -70,20 +68,17 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
   }
 
   Future<void> _submit(String code) async {
-    final result = await PasskeyHelper().validatePasskey(code);
+    final result = await PasskeyHelper().getLockIdAndExpiry(code);
 
     if (result != null) {
-      final Timestamp? expTimestamp = result['expTime'] as Timestamp?;
-      context.push(
-        '/guest-qr',
-        extra: result['docId'],
-      );
+      context.push('/guest-qr', extra: {
+        'code': code,
+        'expiresAt': result.expiresAt,
+      });
     } else {
       setState(() => _isError = true);
-
-      for (final c in _controllers) {
-        c.clear();
-      }
+      HapticFeedback.mediumImpact();
+      for (final c in _controllers) c.clear();
       _focusNodes[0].requestFocus();
     }
   }

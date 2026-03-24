@@ -28,9 +28,18 @@ class GuestHelper {
       'expTime': Timestamp.fromDate(expiresAt),
       'revoked': false,
       'duration': duration,
+      'expiresAt': Timestamp.fromDate(expiresAt),
     });
+
+    await _firestore.collection('passkeys').doc(passkey).set({
+      'lockId': lockId,
+      'createdAt': FieldValue.serverTimestamp(),
+      'expiresAt': Timestamp.fromDate(expiresAt),
+    });
+
   } catch (e) {
     // print("Error creating guest: $e");
+
   }
 }
 

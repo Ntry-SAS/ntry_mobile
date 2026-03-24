@@ -30,34 +30,25 @@ class PasskeyHelper {
     }
   }
 
-  Future<Map<String, dynamic>?> validatePasskey(String passkey) async {
+  /// Returns the lockId and expiresAt (if exists) if passkey exists.
+  Future<({String lockId, DateTime? expiresAt})?> getLockIdAndExpiry(
+      String passkey) async {
     try {
-      final query = await _firestore
-          .collection('passkeys')
-          .where('passkey', isEqualTo: passkey)
-          .limit(1)
-          .get();
+      final doc = await _firestore.collection('passkeys').doc(passkey).get();
+      if (!doc.exists) return null;
 
-      if (query.docs.isEmpty) return null;
-
-      final doc = query.docs.first;
       final data = doc.data();
+      final lockId = data?['lockId'] as String?;
+      if (lockId == null) return null;
 
-      final Timestamp? expTimestamp = data['expTime'];
-      if (expTimestamp == null) return null;
+      // expiresAt is optional — old passes that predate this field return null,
+      // and the QR screen will treat them as non-expiring.
+      final raw = data?['expiresAt'];
+      final expiresAt = raw is Timestamp ? raw.toDate() : null;
 
-      final DateTime endTime = expTimestamp.toDate();
-
-      final bool revoked = data['revoked'] ?? false;
-
-      if (revoked) return null;
-
-      if (DateTime.now().isAfter(endTime)) return null;
-
-      final result = Map<String, dynamic>.from(data);
-      result['docId'] = doc.id;
-      return result;
+      return (lockId: lockId, expiresAt: expiresAt);
     } catch (e) {
+      print('Error fetching passkey+expiry: $e');
       return null;
     }
   }
