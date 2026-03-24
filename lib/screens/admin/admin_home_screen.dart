@@ -192,7 +192,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       ),
                     ),
                     SizedBox(
-                      width: cardWidth,
+                      width: constraints.maxWidth,
                       height: cardHeight,
                       child: _dashboardCard(
                         context,
