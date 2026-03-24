@@ -11,6 +11,13 @@ class LockHelper {
   Stream<DocumentSnapshot<Map<String, dynamic>>> stream(String lockId) =>
       _firestore.collection('locks').doc(lockId).snapshots();
 
+  /// Stream all locks belonging to [org].
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamByOrg(String org) =>
+      _firestore
+          .collection('locks')
+          .where('organization', isEqualTo: org)
+          .snapshots();
+
   /// One-time fetch of all locks belonging to [org].
   Future<QuerySnapshot<Map<String, dynamic>>> getByOrg(String org) => _firestore
       .collection('locks')
