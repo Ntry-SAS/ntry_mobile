@@ -80,6 +80,7 @@ class _CreateGuestPassScreenState extends State<CreateGuestPassScreen> {
       passkey: pin,
       duration: durationHours.toString(),
       initTime: DateTime.now().toIso8601String(),
+      expiresAt: DateTime.now().add(Duration(hours: durationHours)),
     );
 
     if (mounted) Navigator.of(context).pop();

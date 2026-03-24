@@ -87,9 +87,14 @@ GoRouter buildRouter(AuthService authService) {
       ),
       GoRoute(
         path: '/guest-qr',
-        builder: (context, state) =>
-            GuestQRScreen(code: state.extra as String? ?? ''),
-      ),
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>;
+          return GuestQRScreen(
+            code: extra['code'] as String,
+            expiresAt: extra['expiresAt'] as DateTime?,
+    );
+  },
+),
 
       // ── Shared ───────────────────────────────────────────────────────
       // Profile is accessible to both residents (/home) and admins.
