@@ -20,7 +20,7 @@ class GuestHelper {
   required DateTime expiresAt,
 }) async {
   try {
-    await _firestore.collection('passkeys').doc(passkey).set({
+    await _firestore.collection('passkeys').doc().set({
       'name': name,
       'lockId': lockId,
       'passkey': passkey,

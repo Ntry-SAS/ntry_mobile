@@ -34,21 +34,25 @@ class PasskeyHelper {
   Future<({String lockId, DateTime? expiresAt})?> getLockIdAndExpiry(
       String passkey) async {
     try {
-      final doc = await _firestore.collection('passkeys').doc(passkey).get();
-      if (!doc.exists) return null;
+      final query = await _firestore
+          .collection('passkeys')
+          .where('passkey', isEqualTo: passkey)
+          .limit(1)
+          .get();
 
-      final data = doc.data();
-      final lockId = data?['lockId'] as String?;
+      if (query.docs.isEmpty) return null;
+
+      final data = query.docs.first.data();
+      final lockId = data['lockId'] as String?;
       if (lockId == null) return null;
 
       // expiresAt is optional — old passes that predate this field return null,
       // and the QR screen will treat them as non-expiring.
-      final raw = data?['expiresAt'];
+      final raw = data['expiresAt'];
       final expiresAt = raw is Timestamp ? raw.toDate() : null;
 
       return (lockId: lockId, expiresAt: expiresAt);
     } catch (e) {
-      print('Error fetching passkey+expiry: $e');
       return null;
     }
   }
