@@ -1,19 +1,228 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:saver_gallery/saver_gallery.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 import 'package:intl/intl.dart';
 
-
-class GuestManagementScreen extends StatelessWidget {
+class GuestManagementScreen extends StatefulWidget {
   final String lockId;
 
   const GuestManagementScreen({super.key, required this.lockId});
 
-  DateTime _calculateEndTime(String initTimeString) {
-    final initTime = DateTime.parse(initTimeString);
-    return initTime.add(const Duration(hours: 2));
+  @override
+  State<GuestManagementScreen> createState() => _GuestManagementScreenState();
+}
+
+class _GuestManagementScreenState extends State<GuestManagementScreen> {
+  String? _sharingGuestId;
+  String? _savingGuestId;
+
+  DateTime? _resolveExpiry(Map<String, dynamic> data) {
+    final expiresAt = data['expiresAt'];
+    if (expiresAt is Timestamp) return expiresAt.toDate();
+    if (expiresAt is String && expiresAt.isNotEmpty) {
+      return DateTime.tryParse(expiresAt);
+    }
+
+    final initTime = data['initTime'] as String?;
+    if (initTime == null || initTime.isEmpty) return null;
+
+    final start = DateTime.tryParse(initTime);
+    if (start == null) return null;
+
+    final durationRaw = data['duration'];
+    final durationHours = switch (durationRaw) {
+      int value => value,
+      String value => int.tryParse(value) ?? 2,
+      _ => 2,
+    };
+    return start.add(Duration(hours: durationHours));
+  }
+
+  String _formatExpiry(DateTime? expiry) {
+    if (expiry == null) return 'Unknown expiry';
+    return DateFormat('MMM d, h:mm a').format(expiry.toLocal());
+  }
+
+  Future<Uint8List?> _renderShareImage({
+    required String passId,
+    required String guestName,
+    required String expiryText,
+  }) async {
+    final boundaryKey = GlobalKey();
+    final overlay = Overlay.of(context, rootOverlay: true);
+
+    final completer = Completer<Uint8List?>();
+
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => IgnorePointer(
+        ignoring: true,
+        child: Stack(
+          children: [
+            Positioned(
+              left: -10000,
+              top: -10000,
+              child: Material(
+                color: Colors.transparent,
+                child: RepaintBoundary(
+                  key: boundaryKey,
+                  child: _GuestShareQrImage(
+                    passId: passId,
+                    guestName: guestName,
+                    expiryText: expiryText,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    overlay.insert(entry);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        Uint8List? bytes;
+        for (var i = 0; i < 4; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+          final boundary =
+              boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+          if (boundary == null || boundary.debugNeedsPaint) {
+            continue;
+          }
+          final image = await boundary.toImage(pixelRatio: 3);
+          final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+          bytes = byteData?.buffer.asUint8List();
+          if (bytes != null) break;
+        }
+        completer.complete(bytes);
+      } catch (_) {
+        completer.complete(null);
+      } finally {
+        entry.remove();
+      }
+    });
+
+    return completer.future;
+  }
+
+  Future<void> _shareGuestPass({
+    required String guestId,
+    required String passId,
+    required String guestName,
+    required DateTime? expiry,
+  }) async {
+    if (_sharingGuestId != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    setState(() => _sharingGuestId = guestId);
+
+    try {
+      final expiryText = _formatExpiry(expiry);
+      final pngBytes = await _renderShareImage(
+        passId: passId,
+        guestName: guestName,
+        expiryText: expiryText,
+      );
+
+      if (pngBytes == null || !mounted) {
+        if (mounted) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Could not generate QR image.')),
+          );
+        }
+        return;
+      }
+
+      final text = 'Guest pass for $guestName\nExpires: $expiryText';
+
+      await Share.shareXFiles(
+        [
+          XFile.fromData(
+            pngBytes,
+            mimeType: 'image/png',
+            name: 'guest-pass-$passId.png',
+          ),
+        ],
+        text: text,
+        subject: 'Ntry Guest Pass',
+      );
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Failed to open share sheet.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharingGuestId = null);
+    }
+  }
+
+  Future<void> _saveGuestPassToCameraRoll({
+    required String guestId,
+    required String passId,
+    required String guestName,
+    required DateTime? expiry,
+  }) async {
+    if (_savingGuestId != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    setState(() => _savingGuestId = guestId);
+
+    try {
+      final expiryText = _formatExpiry(expiry);
+      final pngBytes = await _renderShareImage(
+        passId: passId,
+        guestName: guestName,
+        expiryText: expiryText,
+      );
+
+      if (!mounted) return;
+      if (pngBytes == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not generate QR image.')),
+        );
+        return;
+      }
+
+      final result = await SaverGallery.saveImage(
+        pngBytes,
+        quality: 100,
+        fileName: 'ntry-guest-pass-$passId',
+        skipIfExists: false,
+      );
+
+      final isSuccess = result.isSuccess;
+
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isSuccess
+                ? 'Guest QR saved to camera roll.'
+                : 'Could not save to camera roll.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Failed to save QR image.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingGuestId = null);
+    }
   }
 
   @override
@@ -26,7 +235,7 @@ class GuestManagementScreen extends StatelessWidget {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => CreateGuestPassScreen(lockId: lockId,),
+              builder: (context) => CreateGuestPassScreen(lockId: widget.lockId),
             ),
           );
         },
@@ -37,7 +246,7 @@ class GuestManagementScreen extends StatelessWidget {
         title: const Text('Guests'),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: GuestHelper().streamGuests(lockId),
+        stream: GuestHelper().streamGuests(widget.lockId),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -62,15 +271,19 @@ class GuestManagementScreen extends StatelessWidget {
             itemCount: guests.length,
             itemBuilder: (context, index) {
               final data = guests[index].data() as Map<String, dynamic>;
+              final guestId = guests[index].id;
 
-              final name = data['name'] as String? ?? 'N/A';
-              final passkey = data['passkey'] as String? ?? 'N/A';
-              final initTime = data['initTime'] as String? ?? '';
+              final name =
+                  (data['visitorName'] as String?) ?? (data['name'] as String?) ?? 'Guest';
 
-              DateTime? endTime;
-              if (initTime.isNotEmpty) {
-                endTime = _calculateEndTime(initTime);
-              }
+              final passId =
+                  (data['passId'] as String?)?.trim().isNotEmpty == true
+                      ? (data['passId'] as String).trim()
+                      : guestId;
+
+              final endTime = _resolveExpiry(data);
+              final isSharingThisCard = _sharingGuestId == guestId;
+              final isSavingThisCard = _savingGuestId == guestId;
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 16),
@@ -83,17 +296,61 @@ class GuestManagementScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        color: AppColors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              color: AppColors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: isSavingThisCard
+                              ? null
+                              : () => _saveGuestPassToCameraRoll(
+                                    guestId: guestId,
+                                    passId: passId,
+                                    guestName: name,
+                                    expiry: endTime,
+                                  ),
+                          tooltip: 'Save QR to camera roll',
+                          icon: isSavingThisCard
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_outlined),
+                          color: AppColors.white,
+                        ),
+                        IconButton(
+                          onPressed: isSharingThisCard
+                              ? null
+                              : () => _shareGuestPass(
+                                    guestId: guestId,
+                                    passId: passId,
+                                    guestName: name,
+                                    expiry: endTime,
+                                  ),
+                          tooltip: 'Share QR pass',
+                          icon: isSharingThisCard
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.share_outlined),
+                          color: AppColors.white,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Passkey: $passkey',
+                      'Pass ID: $passId',
                       style: const TextStyle(
                         color: AppColors.accent,
                         fontSize: 16,
@@ -102,7 +359,7 @@ class GuestManagementScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       endTime != null
-                          ? 'Pass Ends: ${DateFormat('h:mm a').format(endTime.toLocal())}'
+                          ? 'Pass Ends: ${DateFormat('MMM d, h:mm a').format(endTime.toLocal())}'
                           : 'Invalid time',
                       style: const TextStyle(
                         color: AppColors.subtle,
@@ -115,6 +372,75 @@ class GuestManagementScreen extends StatelessWidget {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _GuestShareQrImage extends StatelessWidget {
+  final String passId;
+  final String guestName;
+  final String expiryText;
+
+  const _GuestShareQrImage({
+    required this.passId,
+    required this.guestName,
+    required this.expiryText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 360,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Ntry Guest Pass',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF111827),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: QrImageView(
+              data: passId,
+              size: 220,
+              backgroundColor: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            guestName,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF111827),
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Expires: $expiryText',
+            style: const TextStyle(
+              fontSize: 14,
+              color: Color(0xFF4B5563),
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }
