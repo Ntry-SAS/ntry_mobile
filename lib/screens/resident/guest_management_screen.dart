@@ -3,10 +3,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:saver_gallery/saver_gallery.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
@@ -24,6 +24,7 @@ class GuestManagementScreen extends StatefulWidget {
 
 class _GuestManagementScreenState extends State<GuestManagementScreen> {
   String? _sharingGuestId;
+  String? _savingGuestId;
 
   DateTime? _resolveExpiry(Map<String, dynamic> data) {
     final expiresAt = data['expiresAt'];
@@ -59,7 +60,6 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
   }) async {
     final boundaryKey = GlobalKey();
     final overlay = Overlay.of(context, rootOverlay: true);
-    if (overlay == null) return null;
 
     final completer = Completer<Uint8List?>();
 
@@ -124,6 +124,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     required DateTime? expiry,
   }) async {
     if (_sharingGuestId != null) return;
+    final messenger = ScaffoldMessenger.of(context);
 
     setState(() => _sharingGuestId = guestId);
 
@@ -137,7 +138,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 
       if (pngBytes == null || !mounted) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             const SnackBar(content: Text('Could not generate QR image.')),
           );
         }
@@ -159,12 +160,68 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           const SnackBar(content: Text('Failed to open share sheet.')),
         );
       }
     } finally {
       if (mounted) setState(() => _sharingGuestId = null);
+    }
+  }
+
+  Future<void> _saveGuestPassToCameraRoll({
+    required String guestId,
+    required String passId,
+    required String guestName,
+    required DateTime? expiry,
+  }) async {
+    if (_savingGuestId != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    setState(() => _savingGuestId = guestId);
+
+    try {
+      final expiryText = _formatExpiry(expiry);
+      final pngBytes = await _renderShareImage(
+        passId: passId,
+        guestName: guestName,
+        expiryText: expiryText,
+      );
+
+      if (!mounted) return;
+      if (pngBytes == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not generate QR image.')),
+        );
+        return;
+      }
+
+      final result = await SaverGallery.saveImage(
+        pngBytes,
+        quality: 100,
+        fileName: 'ntry-guest-pass-$passId',
+        skipIfExists: false,
+      );
+
+      final isSuccess = result.isSuccess;
+
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isSuccess
+                ? 'Guest QR saved to camera roll.'
+                : 'Could not save to camera roll.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Failed to save QR image.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingGuestId = null);
     }
   }
 
@@ -226,6 +283,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 
               final endTime = _resolveExpiry(data);
               final isSharingThisCard = _sharingGuestId == guestId;
+              final isSavingThisCard = _savingGuestId == guestId;
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 16),
@@ -249,6 +307,25 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                        ),
+                        IconButton(
+                          onPressed: isSavingThisCard
+                              ? null
+                              : () => _saveGuestPassToCameraRoll(
+                                    guestId: guestId,
+                                    passId: passId,
+                                    guestName: name,
+                                    expiry: endTime,
+                                  ),
+                          tooltip: 'Save QR to camera roll',
+                          icon: isSavingThisCard
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.download_outlined),
+                          color: AppColors.white,
                         ),
                         IconButton(
                           onPressed: isSharingThisCard
