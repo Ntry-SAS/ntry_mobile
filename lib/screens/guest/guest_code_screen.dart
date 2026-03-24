@@ -73,12 +73,10 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
     final result = await PasskeyHelper().validatePasskey(code);
 
     if (result != null) {
+      final Timestamp? expTimestamp = result['expTime'] as Timestamp?;
       context.push(
         '/guest-qr',
-        extra: {
-          'passId': result['docId'],
-          'endTime': (result['endTime'] as Timestamp).toDate(),
-        },
+        extra: result['docId'],
       );
     } else {
       setState(() => _isError = true);

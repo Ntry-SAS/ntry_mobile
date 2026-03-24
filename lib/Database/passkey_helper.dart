@@ -35,7 +35,7 @@ class PasskeyHelper {
       if (query.docs.isEmpty) return null;
 
       final doc = query.docs.first;
-      final data = doc.data();
+      final data = doc.data() as Map<String, dynamic>;
 
       final Timestamp? expTimestamp = data['expTime'];
       if (expTimestamp == null) return null;
@@ -48,10 +48,10 @@ class PasskeyHelper {
 
       if (DateTime.now().isAfter(endTime)) return null;
 
-      return {
-      ...data,
-      'docId': doc.id,
-      };
+      final result = Map<String, dynamic>.from(data);
+      result['docId'] = doc.id;
+      return result;
+      
     } catch (e) {
       return null;
     }
