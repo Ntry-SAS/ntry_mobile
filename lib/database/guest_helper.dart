@@ -20,7 +20,7 @@ class GuestHelper {
   required DateTime expiresAt,
 }) async {
   try {
-    await _firestore.collection('passkeys').doc().set({
+    await _firestore.collection('passkeys').doc(passkey).set({
       'name': name,
       'lockId': lockId,
       'passkey': passkey,
@@ -30,13 +30,6 @@ class GuestHelper {
       'duration': duration,
       'expiresAt': Timestamp.fromDate(expiresAt),
     });
-
-    await _firestore.collection('passkeys').doc(passkey).set({
-      'lockId': lockId,
-      'createdAt': FieldValue.serverTimestamp(),
-      'expiresAt': Timestamp.fromDate(expiresAt),
-    });
-
   } catch (e) {
     // print("Error creating guest: $e");
 
