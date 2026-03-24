@@ -15,7 +15,6 @@ class GuestQRScreen extends StatefulWidget {
     this.expiresAt,
   });
 
-
   @override
   State<GuestQRScreen> createState() => _GuestQRScreenState();
 }

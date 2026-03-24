@@ -92,9 +92,9 @@ GoRouter buildRouter(AuthService authService) {
           return GuestQRScreen(
             code: extra['code'] as String,
             expiresAt: extra['expiresAt'] as DateTime?,
-    );
-  },
-),
+          );
+        },
+      ),
 
       // ── Shared ───────────────────────────────────────────────────────
       // Profile is accessible to both residents (/home) and admins.

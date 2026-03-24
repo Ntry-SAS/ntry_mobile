@@ -6,6 +6,7 @@ import 'package:ntry_mobile/theme/app_colors.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 import 'package:ntry_mobile/Database/guest_helper.dart';
 import 'package:ntry_mobile/Database/lock_helper.dart';
+import 'package:ntry_mobile/Database/cloud_functions.dart';
 
 class CreateGuestPassScreen extends StatefulWidget {
   final String lockId;
@@ -74,14 +75,25 @@ class _CreateGuestPassScreenState extends State<CreateGuestPassScreen> {
   try {
     final pin = _generatePin();
 
+    final now = DateTime.now();
+    final expiresAt = now.add(Duration(hours: durationHours));
+
     await GuestHelper().createGuest(
       lockId: widget.lockId,
       name: name,
       passkey: pin,
-      duration: durationHours.toString(),
+      duration: durationHours,
       initTime: DateTime.now().toIso8601String(),
-      expiresAt: DateTime.now().add(Duration(hours: durationHours)),
+      expiresAt: expiresAt,
     );
+
+    // final cloudFunctions = CloudFunctions();
+
+  //   await cloudFunctions.signGuestPass(
+  //   passId: pin,
+  //   lockId: widget.lockId,
+  //   expiresAt: expiresAt.millisecondsSinceEpoch,
+  // );
 
     if (mounted) Navigator.of(context).pop();
   } catch (e) {

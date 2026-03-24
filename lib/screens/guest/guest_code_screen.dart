@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:ntry_mobile/Database/lock_helper.dart';
 import 'package:ntry_mobile/Database/passkey_helper.dart';
 
 class GuestCodeScreen extends StatefulWidget {
@@ -13,8 +12,10 @@ class GuestCodeScreen extends StatefulWidget {
 }
 
 class _GuestCodeScreenState extends State<GuestCodeScreen> {
-  final List<TextEditingController> _controllers =
-      List.generate(6, (_) => TextEditingController());
+  final List<TextEditingController> _controllers = List.generate(
+    6,
+    (_) => TextEditingController(),
+  );
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
   bool _isError = false;
 
@@ -31,7 +32,6 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
         return KeyEventResult.ignored;
       };
     }
-
   }
 
   @override
@@ -67,11 +67,10 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
     if (code.length == 6) _submit(code);
   }
 
-   Future<void> _submit(String code) async {
+  Future<void> _submit(String code) async {
     final result = await PasskeyHelper().getLockIdAndExpiry(code);
 
     if (result != null) {
-     
       context.push('/guest-qr', extra: {
         'code': code,
         'expiresAt': result.expiresAt,
@@ -133,10 +132,7 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
                 padding: const EdgeInsets.only(top: 16),
                 child: Text(
                   'Invalid code. Please try again.',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    color: colors.error,
-                  ),
+                  style: GoogleFonts.inter(fontSize: 13, color: colors.error),
                 ),
               ),
             ),
@@ -181,7 +177,10 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
           enabledBorder: defaultBorder,
           focusedBorder: OutlineInputBorder(
             borderRadius: radius,
-            borderSide: BorderSide(color: _isError ? colors.error : colors.primary, width: 2),
+            borderSide: BorderSide(
+              color: _isError ? colors.error : colors.primary,
+              width: 2,
+            ),
           ),
         ),
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],

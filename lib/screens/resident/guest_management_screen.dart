@@ -256,10 +256,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
             return Center(
               child: Text(
                 'No guests found',
-                style: TextStyle(
-                  color: AppColors.subtle,
-                  fontSize: 16,
-                ),
+                style: TextStyle(color: AppColors.subtle, fontSize: 16),
               ),
             );
           }
@@ -276,10 +273,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
               final name =
                   (data['visitorName'] as String?) ?? (data['name'] as String?) ?? 'Guest';
 
-              final passId =
-                  (data['passId'] as String?)?.trim().isNotEmpty == true
-                      ? (data['passId'] as String).trim()
-                      : guestId;
+              final passId = data['passkey'] as String? ?? guestId;
 
               final endTime = _resolveExpiry(data);
               final isSharingThisCard = _sharingGuestId == guestId;
@@ -350,7 +344,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Pass ID: $passId',
+                      'Pass Pin: $passId',
                       style: const TextStyle(
                         color: AppColors.accent,
                         fontSize: 16,

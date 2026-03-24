@@ -6,9 +6,8 @@ class GuestHelper {
   /// Stream the guests subcollection for [lockId] in real time.
   Stream<QuerySnapshot<Map<String, dynamic>>> streamGuests(String lockId) =>
       _firestore
-          .collection('locks')
-          .doc(lockId)
-          .collection('guests')
+          .collection('passkeys')
+          .where('lockId', isEqualTo: lockId)
           .snapshots();
 
   /// Create a new guest pass under the given lock.
@@ -17,31 +16,23 @@ class GuestHelper {
   required String name,
   required String initTime,
   required String passkey,
-  required String duration,
+  required int duration,
   required DateTime expiresAt,
 }) async {
   try {
-    await _firestore
-        .collection('locks')
-        .doc(lockId)
-        .collection('guests')
-        .add({
+    await _firestore.collection('passkeys').doc().set({
       'name': name,
-      'initTime': initTime,
+      'lockId': lockId,
       'passkey': passkey,
+      'initTime': FieldValue.serverTimestamp(),
+      'expTime': Timestamp.fromDate(expiresAt),
+      'revoked': false,
       'duration': duration,
       'expiresAt': Timestamp.fromDate(expiresAt),
     });
-
-    await _firestore.collection('passkeys').doc(passkey).set({  
-      'lockId': lockId,
-      'createdAt': FieldValue.serverTimestamp(),
-      'expiresAt': Timestamp.fromDate(expiresAt),
-    });
-
   } catch (e) {
     // print("Error creating guest: $e");
-    
+
   }
 }
 
