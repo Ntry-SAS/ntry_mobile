@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
-import 'package:ntry_mobile/database/location_helper.dart';
-import 'package:ntry_mobile/database/lock_helper.dart';
-import 'package:ntry_mobile/database/user_helper.dart';
+import 'package:ntry_mobile/Database/location_helper.dart';
+import 'package:ntry_mobile/Database/lock_helper.dart';
+import 'package:ntry_mobile/Database/user_helper.dart';
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
