@@ -245,14 +245,14 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
         backgroundColor: AppColors.surface,
         title: const Text('Guests'),
       ),
-      body: StreamBuilder<QuerySnapshot>(
+      body: StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
         stream: GuestHelper().streamGuests(widget.lockId),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return Center(
               child: Text(
                 'No guests found',
@@ -261,13 +261,13 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
             );
           }
 
-          final guests = snapshot.data!.docs;
+          final guests = snapshot.data!;
 
           return ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: guests.length,
             itemBuilder: (context, index) {
-              final data = guests[index].data() as Map<String, dynamic>;
+              final data = guests[index].data();
               final guestId = guests[index].id;
 
               final name =
@@ -338,6 +338,22 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : const Icon(Icons.share_outlined),
+                          color: AppColors.white,
+                        ),
+                        IconButton(
+                          onPressed: isSharingThisCard
+                              ? null
+                              : () async {
+                                await GuestHelper().revokeGuestPass(guests[index].id);
+                              },
+                          tooltip: 'revoke pass',
+                          icon: isSharingThisCard
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.block),
                           color: AppColors.white,
                         ),
                       ],
