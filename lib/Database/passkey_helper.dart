@@ -30,6 +30,15 @@ class PasskeyHelper {
     }
   }
 
+  Future<void> revokeGuestPass(String passId) async {
+    await _firestore
+      .collection('passkeys')
+      .doc(passId)
+      .update({
+        'revoked': true,
+      });
+  }
+
   /// Returns the lockId and expiresAt (if exists) if passkey exists.
   Future<({String lockId, DateTime? expiresAt})?> getLockIdAndExpiry(
       String passkey) async {
