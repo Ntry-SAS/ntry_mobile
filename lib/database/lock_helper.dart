@@ -2,8 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 class LockHelper {
-  static const bool _useRtdb = true;  // true = RTDB, false = Firestore pendingCommands
-
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseDatabase _rtdb = FirebaseDatabase.instance;
 
@@ -76,29 +74,29 @@ class LockHelper {
     });
 
     try {
-      if (_useRtdb) {
-        await _rtdb.ref('locks/$lockId/pendingCommand').set({
-          'command': 'unlock',
-          'requestedBy': userId,
-          'requesterName': userName,
-          'status': 'pending',
-          'logId': logRef.id,
-        });
-      } else {
-        await _firestore
-            .collection('locks')
-            .doc(lockId)
-            .collection('pendingCommands')
-            .add({
-              'command': 'unlock',
-              'requestedBy': userId,
-              'requesterName': userName,
-              'type': 'resident',
-              'requestedAt': FieldValue.serverTimestamp(),
-              'status': 'pending',
-              'logId': logRef.id,
-            });
-      }
+      await _rtdb.ref('locks/$lockId/pendingCommand').set({
+        'command': 'unlock',
+        'requestedBy': userId,
+        'requesterName': userName,
+        'status': 'pending',
+        'logId': logRef.id,
+      });
+
+      // ── Firestore pendingCommands path (disabled — kept for reference) ──────
+      // await _firestore
+      //     .collection('locks')
+      //     .doc(lockId)
+      //     .collection('pendingCommands')
+      //     .add({
+      //       'command': 'unlock',
+      //       'requestedBy': userId,
+      //       'requesterName': userName,
+      //       'type': 'resident',
+      //       'requestedAt': FieldValue.serverTimestamp(),
+      //       'status': 'pending',
+      //       'logId': logRef.id,
+      //     });
+      // ── End Firestore path ───────────────────────────────────────────────────
     } catch (e) {
       await logRef.update({'status': 'failed'});
       rethrow;
