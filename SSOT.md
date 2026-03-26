@@ -89,7 +89,7 @@ The physical unlock mechanism is a non-invasive retrofit — a servo motor lower
 │   │   - Email/password   │   │   - users/                   │   │
 │   │   - Google Sign-In   │   │   - devices/                 │   │
 │   │   - JWT issuance     │   │   - guestPasses/             │   │
-│   │   - Role management  │   │   - accessLogs/              │   │
+│   │   - Role management  │   │   - access_logs/             │   │
 │   └──────────────────────┘   └───────────────┬──────────────┘   │
 │   ┌──────────────────────────────────────────┐│                  │
 │   │        Google Cloud IoT Core             ││                  │
@@ -217,7 +217,8 @@ ntry_mobile/
 │   │   ├── lock_status_card.dart       # Live lock status display card
 │   │   ├── lock_access_list.dart       # User access list + remove tile
 │   │   ├── lock_add_user_sheet.dart    # Bottom sheet to assign a user to a lock
-│   │   └── search_picker_sheet.dart    # Generic searchable bottom-sheet picker
+│   │   ├── search_picker_sheet.dart    # Generic searchable bottom-sheet picker
+│   │   └── access_log_view.dart        # Shared access log stream + tile renderer (used by admin & resident)
 │   ├── theme/
 │   │   ├── app_colors.dart         # Color palette constants
 │   │   ├── app_theme.dart          # MaterialApp theme definitions
@@ -290,7 +291,7 @@ This is the marquee feature — the resident walks up to the door with their pho
 
 **Cloud validation:** The M5Stack sends the detected UUID and the resident's JWT to a Firestore callable or publishes a validation request via MQTT to Google Cloud IoT Core. The cloud checks: (1) Does this UUID exist in `devices/`? (2) Is the `isRevoked` flag false? (3) Is the associated user account active? If all checks pass, the cloud publishes an `unlock` command back to the M5Stack over MQTT/TLS.
 
-**Physical action:** On receiving the MQTT unlock command, `servo_controller.py` drives the servo to lower the cloned ID card onto the door reader. Five seconds later, `auto_relock()` is called and the servo retracts the card. The event is written to `accessLogs/` with method `"BLE"`, the resident's display name, and a UTC timestamp.
+**Physical action:** On receiving the MQTT unlock command, `servo_controller.py` drives the servo to lower the cloned ID card onto the door reader. Two seconds later, `auto_relock()` is called and the servo retracts the card. The event is written to `access_logs/` with `method: "BLE"`, the resident's display name as `visitor_name`, and a UTC timestamp.
 
 ```
 Phone BLE broadcast
@@ -299,8 +300,8 @@ Phone BLE broadcast
     → Cloud checks Firestore devices/ and users/
     → Cloud publishes unlock command (MQTT/TLS) to M5Stack
     → Servo lowers card (unlock)
-    → 5 seconds → servo raises card (relock)
-    → accessLogs/ entry written
+    → 2 seconds → servo raises card (relock)
+    → access_logs/ entry written
 ```
 
 **Key acceptance criterion:** Door unlocks within 3 seconds when the user stands within 2 feet of the sensor.
@@ -311,18 +312,22 @@ Phone BLE broadcast
 
 The resident opens the app, passes biometric/PIN auth, and taps the large "Unlock" button on the home screen.
 
-The button triggers a write to Firestore: `locks/{lockId}/pendingCommands` with `{ command: "unlock", requestedBy: uid, requestedAt: timestamp }`. The M5Stack has a real-time Firestore listener watching this collection. On detecting the new document, it fires the same cloud validation handshake as BLE (confirming the UID is still an active, non-revoked resident), then triggers the servo.
+The button triggers a write to **Firebase RTDB** at `locks/{lockId}/pendingCommand` (singular) with `{ command: "unlock", requestedBy: uid, status: "pending", logId }`. The M5Stack has a real-time RTDB stream listener (`setStreamCallback`) running on a dedicated FreeRTOS task — it fires the servo the instant the data arrives (~100–200ms). A Firestore fallback path (`locks/{lockId}/pendingCommands/{commandId}` subcollection, ~500ms poll) is available via a compile-time flag (`USE_RTDB 0` in firmware, `_useRtdb = false` in `LockHelper`).
 
-The Firestore write is immediately acknowledged to the app with a status indicator. The access log is written with method `"manual"`.
+The app first writes an `access_logs/` entry (status `"pending"`) to create an audit record, then writes the RTDB node with the `logId` embedded. The app optimistically assumes success and turns the button green after 1 second (as long as the RTDB write itself succeeded). The M5Stack fires the servo, updates `access_logs/{logId}` to `status: "executed"`, and deletes the RTDB node. If the log stream returns `status: "failed"` within that 1-second window, the app reverts and shows an error.
 
 ```
 Resident taps Unlock (post-biometric)
-    → App writes to locks/{lockId}/pendingCommands
-    → M5Stack Firestore listener fires
-    → Cloud validation (UID check)
+    → App writes access_logs/ entry (status: "pending")
+    → App writes locks/{lockId}/pendingCommand (RTDB) with logId
+    → App unlock button enters loading state (orange)
+    → [~100ms] M5Stack RTDB stream callback fires
     → Servo lowers card
-    → 5 seconds → auto-relock
-    → accessLogs/ entry written
+    → 2 seconds → auto-relock
+    → M5Stack updates access_logs/{logId} (status: "executed")
+    → M5Stack deletes RTDB pendingCommand node
+    → [~1s after write] App optimistically turns green
+      (reverts if log stream returns status: "failed" first)
 ```
 
 ---
@@ -346,7 +351,7 @@ Guest holds QR to door camera
     → M5Stack decodes guestPassId
     → Cloud checks guestPasses/{passId} (expiry, revocation)
     → Servo unlock (if valid) or door stays locked + "Denied" log (if invalid)
-    → accessLogs/ entry written
+    → access_logs/ entry written
 ```
 
 ---
@@ -355,7 +360,7 @@ Guest holds QR to door camera
 
 An admin can trigger an emergency unlock from the Lock Management screen regardless of whether any resident is present or the app is active.
 
-Tapping "Force Unlock" on a lock row calls a Firestore write to `locks/{lockId}/pendingCommands` with `{ command: "unlock", requestedBy: adminUid, type: "admin_override" }`. The M5Stack listener picks this up, skips resident-credential validation (admin override bypasses the device/UUID check), and immediately drives the servo. The access log records method `"admin_override"`.
+Tapping "Force Unlock" on a lock row calls a Firestore write to `locks/{lockId}/pendingCommands` with `{ command: "unlock", requestedBy: adminUid, type: "admin_override", status: "pending", logId }`. The M5Stack listener picks this up, skips resident-credential validation (admin override bypasses the device/UUID check), and immediately drives the servo. The access log entry is updated to `status: "executed"` and `method: "admin_override"` by the M5Stack.
 
 Admins can also issue a `"lockdown"` command that disables all BLE and QR entry until lifted. The M5Stack stores a `isLockedDown` flag in memory and checks it before processing any entry request.
 
@@ -387,7 +392,7 @@ Ntry uses a **Zero Local Trust** architecture. The edge device (M5Stack) is trea
 
 **MQTT security:** All M5Stack ↔ Cloud IoT Core communication runs over MQTT with TLS. The M5Stack authenticates to Cloud IoT Core using an RSA private key stored on-device. Commands arriving over any other channel are ignored.
 
-**Firebase Security Rules:** Firestore rules enforce role-based access. Residents can only read/write their own `users/` and `devices/` documents and their own `guestPasses/`. Admins have broader read access and can write to `locks/`. `accessLogs/` is write-accessible by the M5Stack service account only and read-accessible by admins.
+**Firebase Security Rules:** Firestore rules enforce role-based access. Residents can only read/write their own `users/` and `devices/` documents and their own `guestPasses/`. Admins have broader read access and can write to `locks/`. `access_logs/` is writable by authenticated users (for enqueue-time logs) and by the M5Stack service account (for execution-time logs); readable by admins (all logs) and residents (own lock's logs only, scoped by `lock_id`).
 
 **Biometric gate:** The Flutter app requires biometric (FaceID/TouchID) or PIN authentication before displaying the Unlock button or the Guest Pass screens. This prevents someone who steals an unlocked phone from operating the door or generating guest passes.
 
@@ -399,11 +404,11 @@ All cloud infrastructure runs under a single GCP project. Here is what is provis
 
 **Firebase Authentication** manages all user accounts. Residents self-register via the app using email/password or Google Sign-In. Admin accounts are created manually in the Firebase Console and tagged with a custom claim (`"role": "admin"`) using the Firebase Admin SDK. The app reads this claim after login to determine which dashboard to render.
 
-**Cloud Firestore** is the primary database. It uses real-time snapshot listeners so the app and the M5Stack both receive updates the moment data changes — no polling required. Security rules are defined in `firestore.rules` in the repo root. Collections are described in full in §11.
+**Cloud Firestore** is the primary database for persistent app data. The mobile app uses real-time snapshot listeners so app state stays in sync. Security rules are defined in `firestore.rules` in the repo root. Collections are described in full in §11.
 
-**Google Cloud IoT Core** is the MQTT broker that bridges the cloud and the M5Stack. The M5Stack is registered as a device in the IoT Core device registry. It subscribes to a command topic (`/devices/{deviceId}/commands/#`) and publishes telemetry to `/devices/{deviceId}/events`. The cloud backend publishes unlock/lockdown commands to the device command topic. IoT Core handles device authentication via RSA key pairs — no shared secrets.
+**Firebase Realtime Database (RTDB)** is used for the unlock command path (`locks/{lockId}/pendingCommand`). RTDB's persistent WebSocket connection gives the M5Stack sub-200ms command delivery via `setStreamCallback` on a dedicated FreeRTOS task — far faster than Firestore polling. RTDB is used only for this one node; all other data lives in Firestore.
 
-**Cloud Functions (optional / future):** Complex validation logic (e.g., checking JWT expiry, writing access logs atomically) can be moved to Firebase Cloud Functions if the direct Firestore-listener approach becomes a bottleneck.
+**Cloud Functions (optional / future):** Complex validation logic (e.g., checking JWT expiry, writing access logs atomically) can be moved to Firebase Cloud Functions if needed.
 
 ---
 
@@ -529,7 +534,7 @@ Screen 2:  Login Screen
 
            RESIDENT FLOW
            Screen 6:  Resident Home (Unlock button + BLE status)
-               ├── Screen 7:  Activity (access log for this resident)
+               ├── Screen 7:  Activity (access log for this resident's lock, via shared AccessLogView widget)
                ├── Screen 8:  Guest Management (list + revoke)
                ├── Screen 9:  Device Settings (register device, BLE UUID)
                └── Screen 10: Profile
@@ -609,7 +614,7 @@ Each helper is an instantiable class with a `final _firestore = FirebaseFirestor
 | Helper | Collection | Key Methods |
 |---|---|---|
 | `UserHelper` | `users/` | `getUser`, `streamUser`, `setUserProfile`, `updateUser`, `streamUsersByOrg`, `getUsersByOrg`, `streamUsersByLock`, `updateApproval`, `assignLock` |
-| `LockHelper` | `locks/` | `stream`, `getByOrg`, `create`, `update`, `unlock`, `relock` |
+| `LockHelper` | `locks/` | `stream`, `getByOrg`, `streamByOrg`, `create`, `update`, `unlock`, `relock` |
 | `LocationHelper` | `locations/` | `streamByOrg`, `getByOrg`, `create`, `update` |
 | `GuestHelper` | `locks/{id}/guests` | `streamGuests`, `createGuest`, `deleteGuest` |
 
@@ -721,21 +726,24 @@ One document per guest pass. The QR code at the door encodes only `passId`.
 
 ---
 
-**`accessLogs/{logId}`**
+**`access_logs/{logId}`**
 
-Append-only. Written by M5Stack service account on every access event (success or denied).
+Append-only. Written by authenticated mobile clients (enqueue-time) and the M5Stack service account (execution-time) on every access event.
 
 ```
 {
-  lockId: string,
-  userId: string | null,    // null for guest entries
-  visitorName: string | null,
-  method: "BLE" | "manual" | "QR" | "admin_override" | "admin_lockdown",
-  status: "granted" | "denied",
-  deniedReason: string | null,  // "expired", "revoked", "not_found"
-  timestamp: timestamp
+  lock_id: string,
+  user_id: string,
+  visitor_name: string | null,                    // null for resident entries; guest name for QR/BLE guests
+  method: "manual" | "BLE" | "QR" | "admin_override",
+  timestamp: timestamp,                           // FieldValue.serverTimestamp()
+  status: "pending" | "executed" | "failed",      // app writes "pending"; M5Stack updates to "executed"
+  denied_reason: string | null,                   // "expired" | "revoked" | "not_found" | "lockdown" | null
+  details: string | null                          // optional freeform context
 }
 ```
+
+**UI display mapping (status → label):** `"executed"` → "Granted", `"failed"` → "Denied", `"pending"` → "Pending". This mapping lives in `AccessLogView` — Firestore and firmware always use the raw values.
 
 ---
 
@@ -749,11 +757,13 @@ One document per named location within an organization. Locations group one or m
   organization: string,              // org this location belongs to
   guestPassEnabled: boolean,         // whether residents can issue guest passes for locks at this location
   guestPassMaxDurationHours: number, // maximum guest pass validity in hours
-  createdAt: timestamp
+  createdAt: timestamp,
+  latitude: number | null,           // GPS latitude for map navigation (optional; set in admin Location Detail)
+  longitude: number | null           // GPS longitude for map navigation (optional; set in admin Location Detail)
 }
 ```
 
-> **Auto-relock delay** is hardware-managed (configured in `firmware/config.py` on the M5Stack). It is not stored in Firestore and is not configurable from the admin UI.
+> **Auto-relock delay** is hardware-managed (configured in `src/main.cpp` on the M5Stack; currently 2 seconds). It is not stored in Firestore and is not configurable from the admin UI.
 
 > **Composite index required:** Queries on `(organization, name)` may require a composite Firestore index if sorting is added. Create in Firebase Console → Firestore → Indexes.
 
@@ -779,16 +789,31 @@ One document per physical lock/door.
 }
 ```
 
-**`locks/{lockId}/pendingCommands/{commandId}`** (subcollection)
+**`locks/{lockId}/pendingCommand`** (RTDB node — primary command transport)
 
-Used for app → M5Stack communication. M5Stack listens in real time and deletes documents after processing.
+Used for app → M5Stack communication. M5Stack listens via RTDB `setStreamCallback` on a dedicated FreeRTOS task. Node is overwritten (`.set()`) on each command; M5Stack deletes it after processing.
+
+```
+{
+  command: "unlock",
+  requestedBy: string,      // uid
+  status: "pending",
+  logId: string             // reference to access_logs/{logId}; M5Stack patches that doc on execution
+}
+```
+
+Swappable to Firestore via `USE_RTDB 0` (firmware) / `_useRtdb = false` (mobile). Firestore fallback path below.
+
+**`locks/{lockId}/pendingCommands/{commandId}`** (Firestore subcollection — fallback only)
 
 ```
 {
   command: "unlock" | "lockdown" | "lift_lockdown",
   requestedBy: string,      // uid
   type: "resident" | "admin_override",
-  requestedAt: timestamp
+  requestedAt: timestamp,
+  status: "pending" | "executed",
+  logId: string
 }
 ```
 
@@ -800,9 +825,10 @@ One document per active guest pass associated with a specific lock. Written by `
 
 ```
 {
-  name: string,       // visitor's name as entered by the resident
-  passkey: string,    // one-time code the visitor enters to view the QR
-  initTime: string    // ISO 8601 datetime string; pass expires initTime + 2 hours
+  name: string,           // visitor's name as entered by the resident
+  passkey: string,        // one-time code the visitor enters to view the QR
+  initTime: string,       // ISO 8601 datetime string; pass expires initTime + 2 hours
+  isRevoked: boolean      // set to true by resident to revoke access; M5Stack checks this during QR validation
 }
 ```
 
@@ -816,19 +842,18 @@ One document per active guest pass associated with a specific lock. Written by `
 
 **Flutter app** — Firebase config is handled via `lib/firebase_options.dart` (auto-generated by `flutterfire configure`). Do not commit `google-services.json` or `GoogleService-Info.plist` to the repo.
 
-**M5Stack firmware** — create `firmware/secrets.py` (gitignored):
+**M5Stack firmware** — create `src/secrets.h` in `ntry_edge/` (gitignored):
 
-```python
-# firmware/secrets.py
-WIFI_SSID = "your-wifi-ssid"
-WIFI_PASSWORD = "your-wifi-password"
-CLOUD_IOT_PROJECT_ID = "your-gcp-project-id"
-CLOUD_IOT_REGION = "us-central1"
-CLOUD_IOT_REGISTRY = "ntry-device-registry"
-CLOUD_IOT_DEVICE_ID = "m5stack-door-01"
-MQTT_PRIVATE_KEY = """-----BEGIN RSA PRIVATE KEY-----
-...
------END RSA PRIVATE KEY-----"""
+```cpp
+// src/secrets.h
+#define WIFI_SSID "your-wifi-ssid"
+#define WIFI_PASSWORD "your-wifi-password"
+#define CLOUD_IOT_PROJECT_ID "your-gcp-project-id"
+#define CLOUD_IOT_REGION "us-central1"
+#define CLOUD_IOT_REGISTRY "ntry-device-registry"
+#define CLOUD_IOT_DEVICE_ID "m5stack-door-01"
+// RSA private key for MQTT — paste PEM content as a multiline string literal
+#define MQTT_PRIVATE_KEY "-----BEGIN RSA PRIVATE KEY-----\n...\n-----END RSA PRIVATE KEY-----\n"
 ```
 
 The RSA private key is generated during device provisioning in Cloud IoT Core (see §13.2). Store the private key file securely — it is the device's identity credential.
@@ -846,9 +871,7 @@ Before starting, make sure you have the following installed:
 - **Flutter SDK** (stable channel, 3.x+): https://flutter.dev/docs/get-started/install
 - **Dart SDK** (bundled with Flutter)
 - **Android Studio** or **Xcode** (for device simulators and iOS signing)
-- **Python 3.9+** (for MicroPython tooling)
-- **esptool.py**: `pip install esptool`
-- **mpremote**: `pip install mpremote`
+- **PlatformIO IDE** (VS Code extension or CLI): https://platformio.org/install — used for M5Stack firmware (Arduino C++ via PlatformIO, not MicroPython)
 - **Firebase CLI**: `npm install -g firebase-tools`
 - **FlutterFire CLI**: `dart pub global activate flutterfire_cli`
 - **Google Cloud SDK (gcloud)**: https://cloud.google.com/sdk/docs/install
@@ -938,38 +961,49 @@ For Android, ensure the following permissions are in `AndroidManifest.xml`:
 
 ### 13.4 M5Stack Firmware Setup
 
-**Step 1 — Flash MicroPython:**
-Download the MicroPython firmware for ESP32S3 from https://micropython.org/download/ESP32_GENERIC_S3/. Then:
+> **Language note:** The M5Stack firmware is written in **Arduino C++** using **PlatformIO**, not MicroPython. The firmware lives in the `ntry_edge/` repo (`src/main.cpp`). References to MicroPython, `esptool.py`, or `mpremote` in older docs are outdated.
+
+**Step 1 — Install PlatformIO:**
+Install the PlatformIO IDE extension for VS Code, or install the CLI:
 ```bash
-esptool.py --port /dev/ttyUSB0 erase_flash
-esptool.py --port /dev/ttyUSB0 --baud 460800 write_flash -z 0x0 ESP32_GENERIC_S3-*.bin
+pip install platformio
 ```
-On Mac, the port is typically `/dev/tty.usbserial-*`. On Windows, check Device Manager for the COM port.
 
-**Step 2 — Create secrets.py:**
-Copy `firmware/secrets.py.example` to `firmware/secrets.py` and fill in your Wi-Fi credentials, GCP project details, and RSA private key (from §13.2).
-
-**Step 3 — Transfer firmware files:**
+**Step 2 — Open the firmware project:**
 ```bash
-mpremote connect /dev/ttyUSB0 cp firmware/*.py :
+cd ntry_edge
+# Open in VS Code — PlatformIO will auto-detect platformio.ini
+code .
 ```
 
-**Step 4 — Reset and verify:**
+**Step 3 — Configure credentials:**
+Copy `src/secrets.h.example` to `src/secrets.h` and fill in your Wi-Fi credentials and GCP / IoT Core details:
+```cpp
+// src/secrets.h
+#define WIFI_SSID "your-wifi-ssid"
+#define WIFI_PASSWORD "your-wifi-password"
+#define CLOUD_IOT_PROJECT_ID "your-gcp-project-id"
+#define CLOUD_IOT_REGION "us-central1"
+#define CLOUD_IOT_REGISTRY "ntry-device-registry"
+#define CLOUD_IOT_DEVICE_ID "m5stack-door-01"
+```
+The RSA private key for MQTT authentication is also stored here. Never commit `secrets.h` — it is gitignored.
+
+**Step 4 — Build and upload:**
 ```bash
-mpremote connect /dev/ttyUSB0 reset
-mpremote connect /dev/ttyUSB0 repl
+pio run --target upload
+# Or use the PlatformIO VS Code sidebar: Build → Upload
 ```
-In the REPL, you should see the M5Stack connecting to Wi-Fi and establishing the MQTT connection. The touchscreen UI should display the lock status.
+PlatformIO automatically detects the M5Stack CoreS3 (ESP32S3) board config from `platformio.ini`.
 
-**Step 5 — Calibrate servo:**
-In the REPL:
-```python
-from servo_controller import ServoController
-s = ServoController()
-s.unlock()   # Lower card — confirm it presses the reader
-s.lock()     # Raise card — confirm it clears the reader
+**Step 5 — Monitor serial output:**
+```bash
+pio device monitor --baud 115200
 ```
-Adjust `SERVO_DUTY_UNLOCK` and `SERVO_DUTY_LOCK` in `config.py` if needed, then re-upload `config.py`.
+You should see the M5Stack connecting to Wi-Fi, establishing a Firestore connection, and displaying lock status on the touchscreen.
+
+**Step 6 — Calibrate servo:**
+The servo is connected to **GPIO 38** (not GPIO 2 as listed in older pin maps). Adjust `SERVO_PIN`, `SERVO_ANGLE_LOCK`, and `SERVO_ANGLE_UNLOCK` constants in `src/main.cpp` if physical calibration is needed, then re-upload.
 
 ---
 
@@ -1067,7 +1101,7 @@ Each core flow has a pass/fail acceptance criterion. Before any PR to `staging` 
 
 **Biometric Gate:** Attempt to access the Unlock screen or Create Guest Pass screen without completing biometric. Must be blocked.
 
-**Auto-Relock:** Trigger any unlock. Count 5 seconds. Confirm the servo retracts. The door reader should no longer be activated.
+**Auto-Relock:** Trigger any unlock. Count 2 seconds (current firmware value in `main.cpp`). Confirm the servo retracts. The door reader should no longer be activated.
 
 ---
 
@@ -1079,11 +1113,11 @@ These are real issues encountered during development. Know them before you start
 
 **RSSI variance in dorm hallways.** Concrete and drywall significantly affect BLE signal strength. The -65 dBm threshold was tuned in a specific environment. In a different hallway or with a different phone model, this threshold may be too aggressive (causing early unlocks) or too conservative (causing missed detections). Always retune in the actual deployment environment.
 
-**M5Stack MQTT reconnection.** If the M5Stack loses Wi-Fi connectivity, the MQTT client disconnects. `mqtt_client.py` has a reconnection loop, but if reconnection fails repeatedly, the device falls into a blocking retry loop that prevents the BLE scanner and QR scanner from running. Add a timeout to the reconnection loop and fall back gracefully — the device should still log locally even when cloud-disconnected (though it should not unlock without cloud validation).
+**M5Stack MQTT reconnection.** If the M5Stack loses Wi-Fi connectivity, the MQTT client disconnects. If reconnection fails repeatedly, the device may fall into a blocking retry loop that prevents the BLE scanner and QR scanner from running. Implement a reconnection timeout and fall back gracefully — the device should still log locally even when cloud-disconnected (though it must not unlock without cloud validation).
 
-**QR scanner blocking BLE scanner.** MicroPython `uasyncio` is cooperative multitasking. If `qr_scanner.py` spends too long decoding a frame without yielding, the BLE scanner misses advertisement packets. Ensure frame processing uses `await uasyncio.sleep_ms(0)` liberally to yield control. Consider rate-limiting QR scan to 5 FPS instead of continuous capture.
+**QR scanner blocking BLE scanner.** The M5Stack uses Arduino cooperative task scheduling (FreeRTOS tasks or loop-based polling). If QR frame capture takes too long in the main loop, BLE advertisement packets may be missed. Consider running BLE scanning and QR scanning on separate FreeRTOS tasks, or rate-limiting QR scan to 5 FPS.
 
-**Firestore listener on M5Stack.** The M5Stack uses HTTP long-polling (not native WebSockets) to simulate Firestore real-time listeners. This is a known limitation of MicroPython's networking stack. The listener polls every 2 seconds for new `pendingCommands` documents. This means manual unlock has up to a 2-second additional latency from the Firestore write to the M5Stack detecting it.
+**RTDB stream reconnect latency.** The M5Stack RTDB stream (`setStreamCallback`) can silently reconnect after idle timeout. The first command after a long idle period may take 2–3s while the stream reestablishes. Subsequent commands within the same session are ~100–200ms. Watch serial for `[RTDB] stream timeout — reconnecting`.
 
 **Admin user claim not reflected immediately.** After setting a custom `role: 'admin'` claim via the Admin SDK, the user's ID token is not updated until they sign out and sign back in. If an Admin logs in and sees the Resident dashboard, they need to sign out and sign in again.
 
@@ -1149,4 +1183,59 @@ As an alternative to BLE proximity, a resident could tap their NFC-enabled phone
 
 ---
 
-*Last updated: Sprint 3 - 2/23/26*
+*Last updated: Sprint 4 - 3/19/26*
+
+---
+
+## 20. Planned Features (Sprint 5–6)
+
+---
+
+### Guest Pass Revocation
+
+Residents can revoke an active guest pass from the Guest Management screen. Each guest card has a **Revoke** button. On confirm, the guest document is set to `isRevoked: true` in Firestore. Revoked guests immediately disappear from the resident's list, and their passkey is rejected by the M5Stack QR validator with reason `"revoked"`.
+
+Implementation: `GuestManagementScreen` → revoke icon per card → confirmation dialog → `GuestHelper.revokeGuest(lockId, guestId)` sets `isRevoked: true`. `GuestHelper.streamGuests()` filters out `isRevoked == true` documents.
+
+---
+
+### Lock Location Map Navigation (Guest)
+
+Admins can attach GPS coordinates (`latitude`, `longitude`) to any location via the Location Detail screen. When a guest validates their 6-digit passkey, the QR screen shows a **Get Directions** button if the lock's location has coordinates. Tapping opens Apple Maps (iOS) or Google Maps (Android) navigating directly to the door.
+
+Implementation:
+1. `AddLocationScreen` and `LocationDetailScreen` gain optional lat/long fields
+2. After passkey validation in `GuestCodeScreen`, load `locks/{lockId}.locationId` → `locations/{locationId}.latitude/longitude`
+3. Show "Get Directions" button using `url_launcher` with Apple Maps / Google Maps deep links
+4. Button is hidden if no coordinates are set
+
+Required package: `url_launcher`
+
+---
+
+### Firestore Security Rules
+
+Production-ready `firestore.rules` must be deployed from `ntry_backend/` before launch. Rules enforce:
+- Residents read only their own `users/` doc; admins read all within their org
+- Only admins write to `locks/` and `locations/`
+- Residents only write to `locks/{lockId}/pendingCommand` in RTDB for their own lock; M5Stack service account deletes it
+- `access_logs/` is append-only; writable by authenticated users and the M5Stack service account; residents may read docs where `lock_id == their assigned lockId`
+- `locks/{lockId}/guests/` read/write is scoped to the lock owner
+
+Deploy: `firebase deploy --only firestore:rules`
+
+---
+
+### Cloud Functions — Access Log & Command Validation
+
+Two Cloud Functions in `ntry_backend/functions/`:
+
+1. **`logAccessEvent`** (HTTP callable) — M5Stack calls this after every access event. Writes to `access_logs/{auto-id}` with a server timestamp. Authenticated via M5Stack service account JWT.
+
+2. **`onPendingCommandCreated`** (Firestore trigger) — Fires on any new `locks/{lockId}/pendingCommands/{commandId}`. Validates that `requestedBy` is authorized for the lock. Deletes invalid commands before the M5Stack polls for them.
+
+---
+
+### Lock Management Real-Time Stream
+
+`lock_management_screen.dart` currently uses `FutureBuilder` + pull-to-refresh. This will be converted to `StreamBuilder` using a new `LockHelper.streamByOrg(String org)` method so admins see live lock status changes without manual refresh.

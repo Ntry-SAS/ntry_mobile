@@ -1,19 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:ntry_mobile/database/access_log_helper.dart';
-import 'package:ntry_mobile/providers/user_provider.dart';
 
 class LockHelper {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseDatabase _rtdb = FirebaseDatabase.instanceFor(
-    app: Firebase.app(),
-    databaseURL: 'https://ntry-3b9b6-default-rtdb.firebaseio.com/',
-  );
+  final FirebaseDatabase _rtdb = FirebaseDatabase.instance;
 
   /// Stream a single lock document in real time.
   Stream<DocumentSnapshot<Map<String, dynamic>>> stream(String lockId) =>
       _firestore.collection('locks').doc(lockId).snapshots();
+
+  /// Stream all locks belonging to [org].
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamByOrg(String org) =>
+      _firestore
+          .collection('locks')
+          .where('organization', isEqualTo: org)
+          .snapshots();
 
   /// One-time fetch of all locks belonging to [org].
   Future<QuerySnapshot<Map<String, dynamic>>> getByOrg(String org) => _firestore
@@ -52,18 +53,61 @@ class LockHelper {
         'status': 'unlocked',
       }, SetOptions(merge: true));
 
-  /// Writes a pending unlock entry to the Realtime Database so the M5Stack
-  /// can listen for it in real time.
-  /// Path: pending_unlocks/{lockId}/{userId}
-  Future<void> addUnlockToPending(String lockId, String userId) async {
-    final userName = userProviderInstance.displayName;
-    await _rtdb.ref('pending_unlocks/$lockId').set({
-      'requested_at': ServerValue.timestamp,
-      // 'user_id': userId,
-      'user_name': userName,
+  /// Logs the unlock attempt immediately, then enqueues the command for the
+  /// M5Stack. Returns the logId so the caller can listen for status updates.
+  /// The log entry is created first (status: "pending") so there is always
+  /// an audit record. If the pendingCommand write fails the log is updated
+  /// to "failed" before rethrowing.
+  Future<String> addUnlockToPending(
+    String lockId,
+    String userId,
+    String lockName,
+    String userName,
+  ) async {
+    final logRef = await _firestore.collection('access_logs').add({
       'lock_id': lockId,
+      'user_id': userId,
+      'visitor_name': userName,
+      'method': 'manual',
+      'timestamp': FieldValue.serverTimestamp(),
+      'status': 'pending',
     });
+
+    try {
+      await _rtdb.ref('locks/$lockId/pendingCommand').set({
+        'command': 'unlock',
+        'requestedBy': userId,
+        'requesterName': userName,
+        'status': 'pending',
+        'logId': logRef.id,
+      });
+
+      // ── Firestore pendingCommands path (disabled — kept for reference) ──────
+      // await _firestore
+      //     .collection('locks')
+      //     .doc(lockId)
+      //     .collection('pendingCommands')
+      //     .add({
+      //       'command': 'unlock',
+      //       'requestedBy': userId,
+      //       'requesterName': userName,
+      //       'type': 'resident',
+      //       'requestedAt': FieldValue.serverTimestamp(),
+      //       'status': 'pending',
+      //       'logId': logRef.id,
+      //     });
+      // ── End Firestore path ───────────────────────────────────────────────────
+    } catch (e) {
+      await logRef.update({'status': 'failed'});
+      rethrow;
+    }
+
+    return logRef.id;
   }
+
+  /// Stream a single access log document — used to observe M5Stack execution.
+  Stream<DocumentSnapshot<Map<String, dynamic>>> streamLog(String logId) =>
+      _firestore.collection('access_logs').doc(logId).snapshots();
 
 
   /// Set the lock back to the locked state.
@@ -103,85 +147,4 @@ class LockHelper {
     }
   }
 
-  /// Log an unlock event to the access log.
-  /// This should be called whenever a lock is successfully unlocked.
-  Future<void> logUnlock({
-    required String lockId,
-    required String lockName,
-    required String userId,
-    required String userName,
-    String? details,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: userId,
-      userName: userName,
-      accessType: 'unlock',
-      success: true,
-      details: details,
-    );
-  }
-
-  /// Log a lock event to the access log.
-  /// This should be called whenever a lock is successfully locked.
-  Future<void> logLock({
-    required String lockId,
-    required String lockName,
-    required String userId,
-    required String userName,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: userId,
-      userName: userName,
-      accessType: 'lock',
-      success: true,
-    );
-  }
-
-  /// Log a failed access attempt.
-  /// This should be called when an unauthorized access attempt is made.
-  Future<void> logFailedAttempt({
-    required String lockId,
-    required String lockName,
-    required String userId,
-    required String userName,
-    String? details,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: userId,
-      userName: userName,
-      accessType: 'failed_attempt',
-      success: false,
-      details: details,
-    );
-  }
-
-  /// Log a guest access event.
-  /// This should be called when a guest successfully accesses the lock.
-  Future<void> logGuestAccess({
-    required String lockId,
-    required String lockName,
-    required String guestId,
-    required String guestName,
-    String? details,
-  }) async {
-    final accessLogHelper = AccessLogHelper();
-    await accessLogHelper.logAccess(
-      lockId: lockId,
-      lockName: lockName,
-      userId: guestId,
-      userName: guestName,
-      accessType: 'guest_access',
-      success: true,
-      details: details,
-    );
-  }
 }

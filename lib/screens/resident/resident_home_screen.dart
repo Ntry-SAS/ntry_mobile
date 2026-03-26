@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
@@ -21,33 +23,72 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _isUnlocked = false;
   bool _isLoading = false;
+  StreamSubscription<dynamic>? _logSub;
+  Timer? _unlockTimer;
 
   void _navigate(String route) {
     Navigator.of(context).pop();
     context.push(route);
   }
 
+  void _cancelUnlockWatcher() {
+    _logSub?.cancel();
+    _logSub = null;
+    _unlockTimer?.cancel();
+    _unlockTimer = null;
+  }
+
   Future<void> _unlockDoor(String lockId) async {
     final userId = authServiceInstance.currentUser?.uid;
-    if (userId == null) return;
+    if (userId == null || _isLoading) return;
     setState(() => _isLoading = true);
     try {
-      await LockHelper().addUnlockToPending(lockId, userId);
-      setState(() {
-        _isUnlocked = true;
-        _isLoading = false;
+      final logId = await LockHelper().addUnlockToPending(
+        lockId,
+        userId,
+        lockProviderInstance.name ?? lockId,
+        userProviderInstance.displayName,
+      );
+
+      // RTDB write succeeded — optimistically go green after 1s.
+      // The M5Stack will fire as long as the write reached the server.
+      _unlockTimer = Timer(const Duration(seconds: 1), () {
+        if (!mounted) return;
+        _cancelUnlockWatcher();
+        setState(() {
+          _isLoading = false;
+          _isUnlocked = true;
+        });
+        Future.delayed(const Duration(seconds: 5), () {
+          if (mounted) setState(() => _isUnlocked = false);
+        });
       });
-      Future.delayed(const Duration(seconds: 5), () {
-        if (mounted) setState(() => _isUnlocked = false);
+
+      // Watch for an explicit failure from the log before the timer fires.
+      _logSub = LockHelper().streamLog(logId).listen((snap) {
+        final status = snap.data()?['status'] as String?;
+        if (status == 'failed' && mounted) {
+          _cancelUnlockWatcher();
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Unlock failed. Please try again.')),
+          );
+        }
       });
     } catch (_) {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to unlock. Please try again.')),
+          const SnackBar(content: Text('Failed to send unlock. Please try again.')),
         );
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _cancelUnlockWatcher();
+    super.dispose();
   }
 
   Widget _buildScaffold({
