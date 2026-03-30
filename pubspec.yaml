@@ -49,6 +49,9 @@ dependencies:
   intl: ^0.18.1
   cloud_functions: ^5.6.2
   flutter_blue_plus: ^2.2.1
+  flutter_ble_peripheral: ^2.0.0
+  shared_preferences: ^2.3.3
+  uuid: ^4.5.1
 
 dev_dependencies:
   flutter_test:
