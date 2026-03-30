@@ -48,6 +48,7 @@ dependencies:
   saver_gallery: ^4.1.0
   intl: ^0.18.1
   cloud_functions: ^5.6.2
+  flutter_blue_plus: ^2.2.1
 
 dev_dependencies:
   flutter_test:
