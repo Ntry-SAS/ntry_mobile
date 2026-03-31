@@ -52,6 +52,8 @@ dependencies:
   flutter_ble_peripheral: ^2.0.0
   shared_preferences: ^2.3.3
   uuid: ^4.5.1
+  flutter_secure_storage: ^9.0.0
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:
