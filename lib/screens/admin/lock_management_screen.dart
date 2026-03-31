@@ -6,83 +6,49 @@ import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/screens/admin/add_lock_screen.dart';
 import 'package:ntry_mobile/screens/admin/lock_detail_screen.dart';
 
-class LockManagementScreen extends StatefulWidget {
+class LockManagementScreen extends StatelessWidget {
   const LockManagementScreen({super.key});
 
-  @override
-  State<LockManagementScreen> createState() => _LockManagementScreenState();
-}
-
-class _LockManagementScreenState extends State<LockManagementScreen> {
-  late Future<List<QueryDocumentSnapshot>> _locksFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _locksFuture = _fetchLocks();
-  }
-
-  Future<List<QueryDocumentSnapshot>> _fetchLocks() async {
-    final org = authServiceInstance.organization;
-    if (org == null) return [];
-    final result = await LockHelper().getByOrg(org);
-    return result.docs;
-  }
-
-  void _refresh() {
-    setState(() {
-      _locksFuture = _fetchLocks();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+    Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Lock Management'), elevation: 2),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          _refresh();
-        },
-        child: FutureBuilder<List<QueryDocumentSnapshot>>(
-          future: _locksFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: Text(
-                  'Error: ${snapshot.error}',
-                  style: const TextStyle(color: Colors.red),
-                ),
-              );
-            }
-
-            final docs = snapshot.data ?? [];
-            if (docs.isEmpty) {
-              return const Center(
-                child: Text('No locks found for this organization.'),
-              );
-            }
-
-            return ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: docs.length,
-              separatorBuilder: (_, _) => const Divider(),
-              itemBuilder: (context, index) => _LockTile(doc: docs[index]),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: LockHelper().streamByOrg(authServiceInstance.organization ?? ''),
+        builder: (context, snapshot){
+          if(snapshot.connectionState == ConnectionState.waiting){
+            return const Center(child: CircularProgressIndicator());
+          }
+          if(snapshot.hasError){
+            return Center(
+              child: Text(
+                'Error loading locks: ${snapshot.error}',
+                style: TextStyle(color: colors.error),
+                textAlign: TextAlign.center,
+              ),
             );
-          },
-        ),
+          }
+          final docs = snapshot.data?.docs ?? [];
+          if(docs.isEmpty){
+            return const Center(
+              child: Text('No locks found for  this organization'),
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: docs.length,
+            separatorBuilder: (_, __) => const Divider(),
+            itemBuilder: (context, index) => _LockTile(doc: docs[index]),
+          );
+        },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () async {
-          await Navigator.push(
+        onPressed: (){
+          Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const AddLockScreen()),
           );
-          _refresh();
         },
         backgroundColor: colors.primary,
         child: Icon(Icons.add, color: colors.onPrimary),
@@ -90,6 +56,7 @@ class _LockManagementScreenState extends State<LockManagementScreen> {
     );
   }
 }
+
 
 // ── Lock Tile ─────────────────────────────────────────────────────────────────
 
