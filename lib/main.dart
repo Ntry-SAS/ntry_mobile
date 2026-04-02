@@ -6,6 +6,7 @@ import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/providers/lock_provider.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
 import 'package:ntry_mobile/routing/app_router.dart';
+import 'package:ntry_mobile/services/ble_service.dart';
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
@@ -24,6 +25,7 @@ void main() async {
   userProviderInstance = UserProvider();
   lockProviderInstance = LockProvider();
   themeNotifierInstance = ThemeNotifier();
+  bleServiceInstance = BleService();
 
   runApp(const MyApp());
 }

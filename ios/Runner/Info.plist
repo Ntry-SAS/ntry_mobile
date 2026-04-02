@@ -39,6 +39,13 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Ntry uses Bluetooth to communicate with entry hardware.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
+	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Ntry saves guest QR passes to your photo library when you export a pass image.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
