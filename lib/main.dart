@@ -86,7 +86,7 @@ class _MyAppState extends State<MyApp> {
       darkTheme: AppTheme.dark,
       themeMode: themeNotifierInstance.mode,
       routerConfig: _router,
-      builder: (context, child) {
+      builder: (context, child) { 
         return Stack(
           children: [
             child!,

@@ -94,3 +94,58 @@ class LocationDurationField extends StatelessWidget {
   }
 }
 
+//Latitude Field ───────────────────────────────────────────────────────────────
+class LocationLatitudeField extends StatelessWidget{
+  final TextEditingController controller;
+  const LocationLatitudeField({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: const InputDecoration(
+        labelText: 'Latitude',
+        prefixIcon: Icon(Icons.my_location_outlined),
+        hintText: 'e.g. 37.7749',
+      ),
+      keyboardType: TextInputType.numberWithOptions(signed: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*$'))],
+      validator: (v) {
+        if (v == null || v.trim().isEmpty) return null;
+        final n = double.tryParse(v.trim());
+       if (n == null) return 'Enter a valid number';
+        if (n < -90 || n > 90) return 'Must be between -90 and 90';
+        return null;
+      },  
+    );
+
+  }
+}
+
+class LocationLongitudeField extends StatelessWidget{
+  final TextEditingController controller;
+  const LocationLongitudeField({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: const InputDecoration(
+        labelText: 'Longitude',
+        prefixIcon: Icon(Icons.my_location_outlined),
+        hintText: 'e.g. -122.4194',
+      ),
+      keyboardType: TextInputType.numberWithOptions(signed: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*$'))],
+      validator: (v) {
+        if (v == null || v.trim().isEmpty) return null;
+        final n = double.tryParse(v.trim());
+        if(n == null) return 'Enter a valid number';
+        if (n < -180 || n > 180) return 'Must be between -180 and 180';
+        return null;
+      },
+    );
+
+  }
+}
+
