@@ -93,9 +93,9 @@ _lngController.dispose();
                 const SizedBox(height: 24),
                 const LocationSectionLabel('Coordinates (optional)'),
                 const SizedBox(height: 12),
-                LocationLatitudeField(controller: _latController),
+                LocationLatitudeField(controller: _latController, lngController: _lngController),
                 const SizedBox(height: 12),
-                LocationLongitudeField(controller: _lngController),
+                LocationLongitudeField(controller: _lngController, latController: _latController),
               // ── Submit ────────────────────────────────────────────────
               const SizedBox(height: 32),
               SizedBox(

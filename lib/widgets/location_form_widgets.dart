@@ -97,7 +97,8 @@ class LocationDurationField extends StatelessWidget {
 //Latitude Field ───────────────────────────────────────────────────────────────
 class LocationLatitudeField extends StatelessWidget{
   final TextEditingController controller;
-  const LocationLatitudeField({super.key, required this.controller});
+  final TextEditingController lngController;
+  const LocationLatitudeField({super.key, required this.controller, required this.lngController});
 
   @override
   Widget build(BuildContext context) {
@@ -109,9 +110,12 @@ class LocationLatitudeField extends StatelessWidget{
         hintText: 'e.g. 37.7749',
       ),
       keyboardType: TextInputType.numberWithOptions(signed: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*$'))],
+     
       validator: (v) {
-        if (v == null || v.trim().isEmpty) return null;
+        final latFilled = v != null && v.trim().isNotEmpty;
+        final lngFilled = lngController.text.trim().isNotEmpty;
+        if(!latFilled && lngFilled) return 'Enter latitude or clear longitude';
+        if(!latFilled) return null; // Not required if longitude also not filled
         final n = double.tryParse(v.trim());
        if (n == null) return 'Enter a valid number';
         if (n < -90 || n > 90) return 'Must be between -90 and 90';
@@ -124,7 +128,8 @@ class LocationLatitudeField extends StatelessWidget{
 
 class LocationLongitudeField extends StatelessWidget{
   final TextEditingController controller;
-  const LocationLongitudeField({super.key, required this.controller});
+  final TextEditingController latController;
+  const LocationLongitudeField({super.key, required this.controller, required this.latController});
 
   @override
   Widget build(BuildContext context) {
@@ -136,11 +141,14 @@ class LocationLongitudeField extends StatelessWidget{
         hintText: 'e.g. -122.4194',
       ),
       keyboardType: TextInputType.numberWithOptions(signed: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*$'))],
+      
       validator: (v) {
-        if (v == null || v.trim().isEmpty) return null;
+        final lngFilled = v != null && v.trim().isNotEmpty;
+        final latFilled = latController.text.trim().isNotEmpty; // ← ADD
+        if (!lngFilled && latFilled) return 'Enter longitude or clear latitude'; // ← ADD
+        if (!lngFilled) return null;
         final n = double.tryParse(v.trim());
-        if(n == null) return 'Enter a valid number';
+        if (n == null) return 'Enter a valid number';
         if (n < -180 || n > 180) return 'Must be between -180 and 180';
         return null;
       },
