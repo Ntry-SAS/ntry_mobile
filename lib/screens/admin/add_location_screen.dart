@@ -15,6 +15,8 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _maxDurationController = TextEditingController(text: '2');
+  final _latController = TextEditingController();
+final _lngController = TextEditingController();
 
   bool _guestPassEnabled = true;
   bool _submitting = false;
@@ -23,6 +25,8 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
   void dispose() {
     _nameController.dispose();
     _maxDurationController.dispose();
+    _latController.dispose();
+_lngController.dispose();
     super.dispose();
   }
 
@@ -38,6 +42,8 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
         'guestPassMaxDurationHours':
             int.tryParse(_maxDurationController.text.trim()) ?? 2,
         'createdAt': FieldValue.serverTimestamp(),
+        'latitude': double.tryParse(_latController.text.trim()),
+        'longitude': double.tryParse(_lngController.text.trim()),
       });
 
       if (mounted) Navigator.of(context).pop();
@@ -83,6 +89,13 @@ class _AddLocationScreenState extends State<AddLocationScreen> {
                 LocationDurationField(controller: _maxDurationController),
               ],
 
+              // ── Coordinates ───────────────────────────────────────────────
+                const SizedBox(height: 24),
+                const LocationSectionLabel('Coordinates (optional)'),
+                const SizedBox(height: 12),
+                LocationLatitudeField(controller: _latController, lngController: _lngController),
+                const SizedBox(height: 12),
+                LocationLongitudeField(controller: _lngController, latController: _latController),
               // ── Submit ────────────────────────────────────────────────
               const SizedBox(height: 32),
               SizedBox(
