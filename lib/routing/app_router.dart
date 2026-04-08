@@ -92,6 +92,8 @@ GoRouter buildRouter(AuthService authService) {
           return GuestQRScreen(
             code: extra['code'] as String,
             expiresAt: extra['expiresAt'] as DateTime?,
+            latitude: extra['latitude'] as double?,
+            longitude: extra['longitude'] as double?,
           );
         },
       ),
