@@ -1,18 +1,23 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:ntry_mobile/theme/app_colors.dart';
 
 class GuestQRScreen extends StatefulWidget {
   final String code;
   final DateTime? expiresAt;
+  final double? latitude;
+  final double? longitude;
 
   const GuestQRScreen({
     super.key,
     required this.code,
     this.expiresAt,
+    this.latitude,
+    this.longitude,
   });
 
   @override
@@ -74,6 +79,19 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
     final s = seconds % 60;
     return '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
+
+  Future<void> _openDirections(double lat, double lng) async {
+  final encoded = Uri.encodeComponent('Door Location');
+  final appleUrl = 'maps://maps.apple.com/?daddr=$lat,$lng&q=$encoded';
+  final googleUrl = 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
+
+  if (await canLaunchUrl(Uri.parse(appleUrl))) {
+    await launchUrl(Uri.parse(appleUrl));
+  } else {
+    await launchUrl(Uri.parse(googleUrl),
+        mode: LaunchMode.externalApplication);
+  }
+}
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +159,28 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
               ),
               const SizedBox(height: 16),
               if (!_isExpired) ...[
+                 if (widget.latitude != null && widget.longitude != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.directions_outlined),
+                      label: const Text('Get Directions'),
+                      onPressed: () => _openDirections(
+                        widget.latitude!,
+                        widget.longitude!,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.accent,
+                        side: BorderSide(color: AppColors.accent),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Text(
                   'Scan to Enter',
                   style: GoogleFonts.inter(

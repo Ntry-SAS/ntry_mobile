@@ -68,20 +68,22 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
   }
 
   Future<void> _submit(String code) async {
-    final result = await PasskeyHelper().getLockIdAndExpiry(code);
+  final result = await PasskeyHelper().getLockIdExpiryAndCoordinates(code);
 
-    if (result != null) {
-      context.push('/guest-qr', extra: {
-        'code': code,
-        'expiresAt': result.expiresAt,
-      });
-    } else {
-      setState(() => _isError = true);
-      HapticFeedback.mediumImpact();
-      for (final c in _controllers) c.clear();
-      _focusNodes[0].requestFocus();
-    }
+  if (result != null) {
+    context.push('/guest-qr', extra: {
+      'code': code,
+      'expiresAt': result.expiresAt,
+      'latitude': result.latitude,
+      'longitude': result.longitude,
+    });
+  } else {
+    setState(() => _isError = true);
+    HapticFeedback.mediumImpact();
+    for (final c in _controllers) c.clear();
+    _focusNodes[0].requestFocus();
   }
+}
 
   @override
   Widget build(BuildContext context) {
