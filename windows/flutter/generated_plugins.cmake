@@ -11,6 +11,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_ble_peripheral
   flutter_blue_plus_winrt
   flutter_secure_storage_windows
+  local_auth_windows
   share_plus
   url_launcher_windows
 )

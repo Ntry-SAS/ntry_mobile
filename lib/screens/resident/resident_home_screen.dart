@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/auth/biometrics.dart';
+import 'package:ntry_mobile/auth/settings_service.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/providers/lock_provider.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
@@ -37,6 +39,23 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     _logSub = null;
     _unlockTimer?.cancel();
     _unlockTimer = null;
+  }
+
+  Future<void> _handleUnlock(String lockId) async {
+    final bool gateEnabled = await SettingsService.isBiometricGateEnabled();
+
+    if (!gateEnabled) {
+      await _unlockDoor(lockId);
+      return;
+    }
+
+    final bool authenticated = await Biometrics.authenticate(
+      reason: 'Authenticate to unlock the door',
+    );
+
+    if (authenticated) {
+      await _unlockDoor(lockId);
+    }
   }
 
   Future<void> _unlockDoor(String lockId) async {
@@ -80,7 +99,9 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to send unlock. Please try again.')),
+          const SnackBar(
+            content: Text('Failed to send unlock. Please try again.'),
+          ),
         );
       }
     }
@@ -114,12 +135,14 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
               onMenuTap: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
             const Spacer(),
-            lockId == null ? const SizedBox.shrink() : _ProximityBadge(isActive: isAdvertising),
+            lockId == null
+                ? const SizedBox.shrink()
+                : _ProximityBadge(isActive: isAdvertising),
             const SizedBox(height: 28),
             _UnlockButton(
               isUnlocked: _isUnlocked,
               isLoading: _isLoading,
-              onTap: lockId != null ? () => _unlockDoor(lockId) : null,
+              onTap: lockId != null ? () => _handleUnlock(lockId) : null,
             ),
             const SizedBox(height: 36),
             _UnlockHint(isUnlocked: _isUnlocked),
@@ -133,7 +156,11 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([userProviderInstance, lockProviderInstance, bleServiceInstance]),
+      listenable: Listenable.merge([
+        userProviderInstance,
+        lockProviderInstance,
+        bleServiceInstance,
+      ]),
       builder: (context, _) {
         return _buildScaffold(
           firstName: userProviderInstance.firstName ?? '',
@@ -206,9 +233,7 @@ class _MenuButton extends StatelessWidget {
       child: Container(
         width: 48,
         height: 48,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(14)),
         child: const Icon(Icons.menu_rounded, color: AppColors.white, size: 22),
       ),
     );
