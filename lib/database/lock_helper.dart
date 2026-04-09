@@ -119,6 +119,7 @@ class LockHelper {
         },
         SetOptions(merge: true),
       );
+    
 
   Future<int?> getGuestPassMaxDuration(String lockId) async {
     final firestore = FirebaseFirestore.instance;
@@ -146,6 +147,51 @@ class LockHelper {
       return null;
     }
   }
+
+//Admin force unlock - writes to pending command, bypasses resident validation. Used for emergency override and testing.
+  Future<void> forceUnlock(String lockId, String adminUserId) async {
+    await _firestore
+    .collection('locks')
+    .doc(lockId)
+    .collection('pendingCommands')
+    .add({
+      'command': 'unlock',
+      'requestedBy': adminUserId,
+      'type': 'admin',
+      'requestedAt': FieldValue.serverTimestamp(),
+      'status': 'pending',
+    });
+    
+    await _firestore.collection('access_logs').add({
+      'lock id': lockId,
+      'user id' : adminUserId,
+      'method': 'admin override',
+      'status': 'granted',
+      'timestamp': FieldValue.serverTimestamp(),
+      
+    });
+  }
+
+  Future<void> setLockdown(String lockid,String adminUserId, bool lockdown) async{
+    await _firestore
+    .collection('locks')
+    .doc(lockid)
+    .collection('pendingCommands')
+    .add({
+      'command': lockdown ? 'lockdown' : 'unlock',
+      'requestedBy': adminUserId,
+      'type': 'admin_override',
+      'requestedAt': FieldValue.serverTimestamp(),
+      'status': 'pending',
+    });
+
+    await _firestore
+    .collection('locks')
+    .doc(lockid)
+    .update({
+      'lockdown': lockdown,
+    });
+  }  
 
 
 }
