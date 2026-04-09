@@ -85,8 +85,23 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     );
   }
 
+  // Fetches the signed JWT token for the given guest doc. Falls back to the
+  // plain passId if the Cloud Function hasn't written the token yet.
+  Future<String> _getQrData(String guestId, String fallbackPassId) async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('passkeys')
+          .doc(guestId)
+          .get();
+      final token = snap.data()?['token'] as String?;
+      return token ?? fallbackPassId;
+    } catch (_) {
+      return fallbackPassId;
+    }
+  }
+
   Future<Uint8List?> _renderShareImage({
-    required String passId,
+    required String qrData,
     required String guestName,
     required String expiryText,
   }) async {
@@ -109,7 +124,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                 child: RepaintBoundary(
                   key: boundaryKey,
                   child: _GuestShareQrImage(
-                    passId: passId,
+                    qrData: qrData,
                     guestName: guestName,
                     expiryText: expiryText,
                   ),
@@ -165,8 +180,9 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 
     try {
       final expiryText = _formatExpiry(expiry);
+      final qrData = await _getQrData(guestId, passId);
       final pngBytes = await _renderShareImage(
-        passId: passId,
+        qrData: qrData,
         guestName: guestName,
         expiryText: expiryText,
       );
@@ -217,8 +233,9 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 
     try {
       final expiryText = _formatExpiry(expiry);
+      final qrData = await _getQrData(guestId, passId);
       final pngBytes = await _renderShareImage(
-        passId: passId,
+        qrData: qrData,
         guestName: guestName,
         expiryText: expiryText,
       );
@@ -426,12 +443,12 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 }
 
 class _GuestShareQrImage extends StatelessWidget {
-  final String passId;
+  final String qrData;
   final String guestName;
   final String expiryText;
 
   const _GuestShareQrImage({
-    required this.passId,
+    required this.qrData,
     required this.guestName,
     required this.expiryText,
   });
@@ -464,7 +481,7 @@ class _GuestShareQrImage extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: QrImageView(
-              data: passId,
+              data: qrData,
               size: 220,
               backgroundColor: Colors.white,
             ),

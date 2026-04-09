@@ -6,7 +6,6 @@ const logger = require("firebase-functions/logger");
 const crypto = require("node:crypto");
 
 const admin = require("firebase-admin");
-const jwt = require("jsonwebtoken");
 
 admin.initializeApp();
 
@@ -142,14 +141,19 @@ exports.signGuestPass = onDocumentCreated(
 
         const expMillis = data.expTime.toMillis();
 
-        const token = jwt.sign(
-            {
-              passId: event.params.passId,
-              lockId: data.lockId,
-              exp: Math.floor(expMillis / 1000),
-            },
-            JWT_SECRET.value(),
-        );
+        // Compact token: {passId}|{exp}|{name}|{hmac16}
+        // Much shorter than a JWT (~55 chars vs ~200), producing a version-3 QR
+        // code that the M5Stack camera can reliably decode at QVGA resolution.
+        const expSeconds = Math.floor(expMillis / 1000);
+        const nameStr = data.name || "";
+        const signingInput =
+          `${event.params.passId}|${expSeconds}|${data.lockId}|${nameStr}`;
+        const sig = crypto
+            .createHmac("sha256", JWT_SECRET.value())
+            .update(signingInput)
+            .digest("base64url")
+            .substring(0, 16);
+        const token = `${event.params.passId}|${expSeconds}|${nameStr}|${sig}`;
 
         await event.data.ref.update({token});
 

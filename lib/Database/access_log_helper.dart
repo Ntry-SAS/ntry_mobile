@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class AccessLog {
   final String id;
   final String lockId;
-  final String userId;
+  final String? userId;
   final String? visitorName;
   final String method; // 'manual', 'BLE', 'QR', 'admin_override'
   final DateTime timestamp;
@@ -14,7 +14,7 @@ class AccessLog {
   AccessLog({
     required this.id,
     required this.lockId,
-    required this.userId,
+    this.userId,
     required this.method,
     required this.timestamp,
     required this.status,
@@ -28,7 +28,7 @@ class AccessLog {
     return AccessLog(
       id: doc.id,
       lockId: data['lock_id'] as String,
-      userId: data['user_id'] as String,
+      userId: data['user_id'] as String?,
       visitorName: data['visitor_name'] as String?,
       method: data['method'] as String,
       timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
