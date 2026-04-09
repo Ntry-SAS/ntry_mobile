@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/database/access_log_helper.dart';
 
-const _bleBlue = Color(0xFF4A9EFF);
+const _bleBlue    = Color(0xFF4A9EFF);
+const _guestAmber = Color(0xFFFFAB40);
 
 /// Shared access-log list widget. Pass a [lockId] to stream and display logs
 /// for that lock. Used by both the admin AccessLogScreen (with a lock picker
@@ -37,10 +38,12 @@ class AccessLogView extends StatelessWidget {
   }
 
   bool _isBle(String method) => method == 'ble' || method == 'BLE';
+  bool _isGuest(String method) => method == 'guest';
 
   Color _methodColor(String method, String status, ColorScheme colors) {
-    if (status == 'failed') return colors.error;
+    if (status == 'failed' || status == 'denied') return colors.error;
     if (_isBle(method)) return _bleBlue;
+    if (_isGuest(method)) return _guestAmber;
     return switch (method) {
       'manual' => colors.primary,
       'QR' => colors.tertiary,
@@ -52,14 +55,16 @@ class AccessLogView extends StatelessWidget {
   String _methodLabel(String method) => switch (method.toLowerCase()) {
         'manual' => 'Manual',
         'ble' => 'Bluetooth',
+        'guest' => 'Guest QR',
         'qr' => 'QR',
         'admin_override' => 'Admin Override',
         _ => method.replaceAll('_', ' '),
       };
 
   IconData _methodIcon(String method, String status) {
-    if (status == 'failed') return Icons.lock_clock;
+    if (status == 'failed' || status == 'denied') return Icons.lock_outline;
     if (_isBle(method)) return Icons.bluetooth;
+    if (_isGuest(method)) return Icons.qr_code_scanner;
     return switch (method) {
       'manual' => Icons.lock_open,
       'QR' => Icons.qr_code,
@@ -131,30 +136,40 @@ class AccessLogView extends StatelessWidget {
 
     final statusLabel = switch (log.status) {
       'executed' => 'Granted',
-      'failed' => 'Denied',
+      'failed' || 'denied' => 'Denied',
       'pending' => 'Pending',
       _ => log.status,
     };
     final statusColor = switch (log.status) {
       'executed' => colors.primary,
-      'failed' => colors.error,
+      'failed' || 'denied' => colors.error,
       _ => colors.outline,
     };
 
     final isBle = _isBle(log.method);
+    final isGuest = _isGuest(log.method);
+
+    Color tileColor;
+    Color tileBorder;
+    if (isBle) {
+      tileColor = _bleBlue.withValues(alpha: 0.06);
+      tileBorder = _bleBlue.withValues(alpha: 0.4);
+    } else if (isGuest) {
+      tileColor = _guestAmber.withValues(alpha: 0.06);
+      tileBorder = _guestAmber.withValues(alpha: 0.4);
+    } else {
+      tileColor = colors.surfaceContainer;
+      tileBorder = colors.outline;
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(
-          color: isBle
-              ? _bleBlue.withValues(alpha: 0.06)
-              : colors.surfaceContainer,
+          color: tileColor,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isBle ? _bleBlue.withValues(alpha: 0.4) : colors.outline,
-          ),
+          border: Border.all(color: tileBorder),
         ),
         child: Padding(
           padding: const EdgeInsets.all(12),

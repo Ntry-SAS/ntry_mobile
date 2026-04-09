@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -30,11 +31,28 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
   int _remainingSeconds = 0;
   bool _isExpired = false;
   Timer? _timer;
+  String? _jwtToken;
+  StreamSubscription<QuerySnapshot>? _tokenSub;
 
   @override
   void initState() {
     super.initState();
-    
+
+    // Stream the passkey doc so we pick up the JWT token written by signGuestPass.
+    // Passkeys use auto-generated doc IDs; the 6-digit pin is the `passkey` field.
+    _tokenSub = FirebaseFirestore.instance
+        .collection('passkeys')
+        .where('passkey', isEqualTo: widget.code)
+        .limit(1)
+        .snapshots()
+        .listen((snap) {
+      if (snap.docs.isEmpty) return;
+      final token = snap.docs.first.data()['token'] as String?;
+      if (token != null && mounted) {
+        setState(() => _jwtToken = token);
+      }
+    });
+
     final expiresAt = widget.expiresAt;
 
     if (expiresAt == null) {
@@ -70,6 +88,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tokenSub?.cancel();
     super.dispose();
   }
 
@@ -259,10 +278,16 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.outline, width: 2),
       ),
-      child: QrImageView(
-        data: widget.code,
-        size: qrSize,
-      ),
+      child: _jwtToken != null
+          ? QrImageView(
+              data: _jwtToken!,
+              size: qrSize,
+            )
+          : SizedBox(
+              width: qrSize,
+              height: qrSize,
+              child: const Center(child: CircularProgressIndicator()),
+            ),
     );
   }
 
