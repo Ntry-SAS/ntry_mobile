@@ -44,6 +44,8 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Ntry uses Bluetooth to communicate with entry hardware.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Ntry uses Face ID to keep your account secure.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Ntry saves guest QR passes to your photo library when you export a pass image.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
