@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/database/access_log_helper.dart';
 
+const _bleBlue = Color(0xFF4A9EFF);
+
 /// Shared access-log list widget. Pass a [lockId] to stream and display logs
 /// for that lock. Used by both the admin AccessLogScreen (with a lock picker
 /// above it) and the resident ActivityScreen (lockId fixed from auth).
@@ -34,29 +36,32 @@ class AccessLogView extends StatelessWidget {
     return '${months[dt.month]} ${dt.day}, $time';
   }
 
+  bool _isBle(String method) => method == 'ble' || method == 'BLE';
+
   Color _methodColor(String method, String status, ColorScheme colors) {
     if (status == 'failed') return colors.error;
+    if (_isBle(method)) return _bleBlue;
     return switch (method) {
-      'manual' || 'BLE' => colors.primary,
+      'manual' => colors.primary,
       'QR' => colors.tertiary,
       'admin_override' => colors.secondary,
       _ => colors.onSurfaceVariant,
     };
   }
 
-  String _methodLabel(String method) => switch (method) {
+  String _methodLabel(String method) => switch (method.toLowerCase()) {
         'manual' => 'Manual',
-        'BLE' => 'BLE',
-        'QR' => 'QR',
+        'ble' => 'Bluetooth',
+        'qr' => 'QR',
         'admin_override' => 'Admin Override',
         _ => method.replaceAll('_', ' '),
       };
 
   IconData _methodIcon(String method, String status) {
     if (status == 'failed') return Icons.lock_clock;
+    if (_isBle(method)) return Icons.bluetooth;
     return switch (method) {
       'manual' => Icons.lock_open,
-      'BLE' => Icons.bluetooth,
       'QR' => Icons.qr_code,
       'admin_override' => Icons.admin_panel_settings,
       _ => Icons.info,
@@ -136,14 +141,20 @@ class AccessLogView extends StatelessWidget {
       _ => colors.outline,
     };
 
+    final isBle = _isBle(log.method);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(
-          color: colors.surfaceContainer,
+          color: isBle
+              ? _bleBlue.withValues(alpha: 0.06)
+              : colors.surfaceContainer,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.outline),
+          border: Border.all(
+            color: isBle ? _bleBlue.withValues(alpha: 0.4) : colors.outline,
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(12),

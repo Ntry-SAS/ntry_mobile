@@ -24,10 +24,15 @@ class _LocationDetailScreenState extends State<LocationDetailScreen> {
   late String _origName;
   late bool _origGuestPassEnabled;
   late int _origMaxDuration;
+  late double? _origLat;
+late double? _origLng;
 
   late bool _guestPassEnabled;
   bool _saving = false;
   bool _isDirty = false;
+
+  late final TextEditingController _latController;
+  late final TextEditingController _lngController;
 
   @override
   void initState() {
@@ -44,22 +49,38 @@ class _LocationDetailScreenState extends State<LocationDetailScreen> {
 
     _nameController.addListener(_updateDirty);
     _maxDurationController.addListener(_updateDirty);
+
+    _latController = TextEditingController(
+      text: (d['latitude'] as double?)?.toString() ?? '',
+    );
+    _lngController = TextEditingController(
+      text: (d['longitude'] as double?)?.toString() ?? '',
+);
+      _latController.addListener(_updateDirty);
+      _lngController.addListener(_updateDirty);
+
+      _origLat = d['latitude'] as double?;
+      _origLng = d['longitude'] as double?;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _maxDurationController.dispose();
+    _latController.dispose();
+    _lngController.dispose();
+
     super.dispose();
   }
 
-  void _updateDirty() {
-    final dirty = _nameController.text != _origName ||
-        _guestPassEnabled != _origGuestPassEnabled ||
-        (int.tryParse(_maxDurationController.text.trim()) ?? _origMaxDuration) !=
-            _origMaxDuration;
-    if (dirty != _isDirty) setState(() => _isDirty = dirty);
-  }
+ void _updateDirty() {
+  final dirty = _nameController.text != _origName ||
+      _guestPassEnabled != _origGuestPassEnabled ||
+      (int.tryParse(_maxDurationController.text.trim()) ?? _origMaxDuration) != _origMaxDuration ||
+      double.tryParse(_latController.text.trim()) != _origLat ||   
+      double.tryParse(_lngController.text.trim()) != _origLng;     
+  if (dirty != _isDirty) setState(() => _isDirty = dirty);
+}
 
   void _onGuestPassChanged(bool v) {
     setState(() => _guestPassEnabled = v);
@@ -72,17 +93,21 @@ class _LocationDetailScreenState extends State<LocationDetailScreen> {
 
     try {
       await LocationHelper().update(widget.locationId, {
-        'name': _nameController.text.trim(),
-        'guestPassEnabled': _guestPassEnabled,
-        'guestPassMaxDurationHours':
-            int.tryParse(_maxDurationController.text.trim()) ?? 24,
-      });
+  'name': _nameController.text.trim(),
+  'guestPassEnabled': _guestPassEnabled,
+  'guestPassMaxDurationHours':
+      int.tryParse(_maxDurationController.text.trim()) ?? 24,
+  'latitude': double.tryParse(_latController.text.trim()),   
+  'longitude': double.tryParse(_lngController.text.trim()),  
+});
 
       if (mounted) {
         _origName = _nameController.text.trim();
         _origGuestPassEnabled = _guestPassEnabled;
         _origMaxDuration =
             int.tryParse(_maxDurationController.text.trim()) ?? 24;
+        _origLat = double.tryParse(_latController.text.trim());
+        _origLng = double.tryParse(_lngController.text.trim());  
         setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Location updated successfully.')),
@@ -129,6 +154,13 @@ class _LocationDetailScreenState extends State<LocationDetailScreen> {
                 const SizedBox(height: 12),
                 LocationDurationField(controller: _maxDurationController),
               ],
+              // ── Coordinates ───────────────────────────────────────────────
+              const SizedBox(height: 24),
+              const LocationSectionLabel('Coordinates (optional)'),
+              const SizedBox(height: 12),
+              LocationLatitudeField(controller: _latController, lngController: _lngController),
+              const SizedBox(height: 12),
+              LocationLongitudeField(controller: _lngController, latController: _latController),
 
               // ── Save ──────────────────────────────────────────────────
               AnimatedSize(
