@@ -56,7 +56,6 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     if (authenticated) {
       await _unlockDoor(lockId);
     }
-    // If authentication fails or is cancelled, do nothing.
   }
 
   Future<void> _unlockDoor(String lockId) async {

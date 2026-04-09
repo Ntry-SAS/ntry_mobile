@@ -12,6 +12,8 @@ import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 import 'package:intl/intl.dart';
+import 'package:ntry_mobile/auth/biometrics.dart';
+import 'package:ntry_mobile/auth/settings_service.dart';
 
 class GuestManagementScreen extends StatefulWidget {
   final String lockId;
@@ -51,6 +53,36 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
   String _formatExpiry(DateTime? expiry) {
     if (expiry == null) return 'Unknown expiry';
     return DateFormat('MMM d, h:mm a').format(expiry.toLocal());
+  }
+
+  Future<void> _handleCreateGuestPass() async {
+    final bool gateEnabled = await SettingsService.isBiometricGateEnabled();
+
+    if (!mounted) return;
+
+    if (!gateEnabled) {
+      await _navigateToCreateGuestPass();
+      return;
+    }
+
+    final bool authenticated = await Biometrics.authenticate(
+      reason: 'Authenticate to create a guest pass',
+    );
+
+    if (!mounted) return;
+
+    if (authenticated) {
+      await _navigateToCreateGuestPass();
+    }
+  }
+
+  Future<void> _navigateToCreateGuestPass() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CreateGuestPassScreen(lockId: widget.lockId),
+      ),
+    );
   }
 
   Future<Uint8List?> _renderShareImage({
@@ -97,12 +129,15 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
         for (var i = 0; i < 4; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 16));
           final boundary =
-              boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+              boundaryKey.currentContext?.findRenderObject()
+                  as RenderRepaintBoundary?;
           if (boundary == null || boundary.debugNeedsPaint) {
             continue;
           }
           final image = await boundary.toImage(pixelRatio: 3);
-          final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+          final byteData = await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
           bytes = byteData?.buffer.asUint8List();
           if (bytes != null) break;
         }
@@ -230,15 +265,8 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     return Scaffold(
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.accent,
+        onPressed: _handleCreateGuestPass,
         child: const Icon(Icons.add),
-        onPressed: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => CreateGuestPassScreen(lockId: widget.lockId),
-            ),
-          );
-        },
       ),
       backgroundColor: AppColors.black,
       appBar: AppBar(
@@ -271,7 +299,9 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
               final guestId = guests[index].id;
 
               final name =
-                  (data['visitorName'] as String?) ?? (data['name'] as String?) ?? 'Guest';
+                  (data['visitorName'] as String?) ??
+                  (data['name'] as String?) ??
+                  'Guest';
 
               final passId = data['passkey'] as String? ?? guestId;
 
@@ -306,17 +336,19 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                           onPressed: isSavingThisCard
                               ? null
                               : () => _saveGuestPassToCameraRoll(
-                                    guestId: guestId,
-                                    passId: passId,
-                                    guestName: name,
-                                    expiry: endTime,
-                                  ),
+                                  guestId: guestId,
+                                  passId: passId,
+                                  guestName: name,
+                                  expiry: endTime,
+                                ),
                           tooltip: 'Save QR to camera roll',
                           icon: isSavingThisCard
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(Icons.download_outlined),
                           color: AppColors.white,
@@ -325,17 +357,19 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                           onPressed: isSharingThisCard
                               ? null
                               : () => _shareGuestPass(
-                                    guestId: guestId,
-                                    passId: passId,
-                                    guestName: name,
-                                    expiry: endTime,
-                                  ),
+                                  guestId: guestId,
+                                  passId: passId,
+                                  guestName: name,
+                                  expiry: endTime,
+                                ),
                           tooltip: 'Share QR pass',
                           icon: isSharingThisCard
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(Icons.share_outlined),
                           color: AppColors.white,
@@ -344,14 +378,18 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
                           onPressed: isSharingThisCard
                               ? null
                               : () async {
-                                await GuestHelper().revokeGuestPass(guests[index].id);
-                              },
+                                  await GuestHelper().revokeGuestPass(
+                                    guests[index].id,
+                                  );
+                                },
                           tooltip: 'revoke pass',
                           icon: isSharingThisCard
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(Icons.block),
                           color: AppColors.white,
@@ -444,10 +482,7 @@ class _GuestShareQrImage extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             'Expires: $expiryText',
-            style: const TextStyle(
-              fontSize: 14,
-              color: Color(0xFF4B5563),
-            ),
+            style: const TextStyle(fontSize: 14, color: Color(0xFF4B5563)),
             textAlign: TextAlign.center,
           ),
         ],
