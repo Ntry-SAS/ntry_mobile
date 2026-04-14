@@ -252,7 +252,7 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  onPressed: () => context.go('/guest-code'),
+                  onPressed: () => context.go('/login'),
                   child: Text(
                     _isExpired ? 'Use a New Code' : 'Exit',
                     style: GoogleFonts.inter(

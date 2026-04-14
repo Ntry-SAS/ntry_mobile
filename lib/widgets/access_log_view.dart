@@ -5,6 +5,7 @@ import 'package:ntry_mobile/database/access_log_helper.dart';
 
 const _bleBlue    = Color(0xFF4A9EFF);
 const _guestAmber = Color(0xFFFFAB40);
+const _manualPink = Color.fromARGB(255, 224, 96, 152);
 
 /// Shared access-log list widget. Pass a [lockId] to stream and display logs
 /// for that lock. Used by both the admin AccessLogScreen (with a lock picker
@@ -39,13 +40,14 @@ class AccessLogView extends StatelessWidget {
 
   bool _isBle(String method) => method == 'ble' || method == 'BLE';
   bool _isGuest(String method) => method == 'guest';
+  bool _isManual(String method) => method == 'manual';
 
   Color _methodColor(String method, String status, ColorScheme colors) {
     if (status == 'failed' || status == 'denied') return colors.error;
     if (_isBle(method)) return _bleBlue;
     if (_isGuest(method)) return _guestAmber;
+    if (_isManual(method)) return _manualPink;
     return switch (method) {
-      'manual' => colors.primary,
       'QR' => colors.tertiary,
       'admin_override' => colors.secondary,
       _ => colors.onSurfaceVariant,
@@ -148,6 +150,7 @@ class AccessLogView extends StatelessWidget {
 
     final isBle = _isBle(log.method);
     final isGuest = _isGuest(log.method);
+    final isManual = log.method.toLowerCase() == 'manual';
 
     Color tileColor;
     Color tileBorder;
@@ -157,6 +160,9 @@ class AccessLogView extends StatelessWidget {
     } else if (isGuest) {
       tileColor = _guestAmber.withValues(alpha: 0.06);
       tileBorder = _guestAmber.withValues(alpha: 0.4);
+    } else if (isManual) {
+      tileColor = _manualPink.withValues(alpha: 0.06);
+      tileBorder = _manualPink.withValues(alpha: 0.4);
     } else {
       tileColor = colors.surfaceContainer;
       tileBorder = colors.outline;
