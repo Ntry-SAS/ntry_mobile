@@ -7,6 +7,8 @@ import 'package:ntry_mobile/widgets/lock_access_list.dart';
 import 'package:ntry_mobile/widgets/lock_add_user_sheet.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 import 'package:ntry_mobile/widgets/lock_status_card.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/theme/app_colors.dart';
 
 class LockDetailScreen extends StatefulWidget {
   final String lockId;
@@ -267,6 +269,14 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                             : const SizedBox.shrink(),
                       ),
                       const SizedBox(height: 28),
+                      const LockSectionLabel('Admin Controls'),
+                      const SizedBox(height: 12),
+                      _AdminControls(
+                        lockId: widget.lockId,
+                        isLockedDown: (liveData ??  widget.initialData)['isLockedDown'] as bool? ?? false,
+                        ),
+
+                      const SizedBox(height: 28),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -353,6 +363,7 @@ class _EditForm extends StatelessWidget {
     required this.onControllerReady,
     required this.onLocationChanged,
   });
+ 
 
   @override
   Widget build(BuildContext context) {
@@ -391,6 +402,196 @@ class _EditForm extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+  // ── Admin Controls ────────────────────────────────────────────────────────────
+
+class _AdminControls extends StatefulWidget {
+  final String lockId;
+  final bool isLockedDown;
+
+  const _AdminControls({
+    required this.lockId,
+    required this.isLockedDown,
+  });
+
+  @override
+  State<_AdminControls> createState() => _AdminControlsState();
+}
+
+class _AdminControlsState extends State<_AdminControls> {
+  bool _forceUnlocking = false;
+  bool _lockdownLoading = false;
+
+  Future<void> _forceUnlock() async {
+    final adminUid = authServiceInstance.currentUser?.uid;
+    if (adminUid == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Force Unlock'),
+        content: const Text(
+          'This will immediately unlock the door, bypassing all resident credentials. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Force Unlock',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _forceUnlocking = true);
+    try {
+      await LockHelper().forceUnlock(widget.lockId, adminUid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Force unlock command sent.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _forceUnlocking = false);
+    }
+  }
+
+  Future<void> _toggleLockdown() async {
+    final adminUid = authServiceInstance.currentUser?.uid;
+    if (adminUid == null) return;
+
+    final activating = !widget.isLockedDown;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(activating ? 'Activate Lockdown' : 'Lift Lockdown'),
+        content: Text(
+          activating
+              ? 'This will block ALL entry methods (BLE, QR, manual) until lifted. Continue?'
+              : 'This will lift the lockdown and restore normal access. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              activating ? 'Activate' : 'Lift',
+              style: TextStyle(
+                color: activating ? AppColors.error : AppColors.accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _lockdownLoading = true);
+    try {
+      await LockHelper().setLockdown(widget.lockId, adminUid, activating);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              activating ? 'Lockdown activated.' : 'Lockdown lifted.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _lockdownLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // Force Unlock
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _forceUnlocking ? null : _forceUnlock,
+            icon: _forceUnlocking
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.lock_open_rounded, size: 18),
+            label: const Text('Force Unlock'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: AppColors.black,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        // Lockdown toggle
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _lockdownLoading ? null : _toggleLockdown,
+            icon: _lockdownLoading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    widget.isLockedDown
+                        ? Icons.lock_rounded
+                        : Icons.shield_outlined,
+                    size: 18,
+                  ),
+            label: Text(
+              widget.isLockedDown ? 'Lift Lockdown' : 'Activate Lockdown',
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  widget.isLockedDown ? AppColors.elevated : AppColors.error,
+              foregroundColor: AppColors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
