@@ -151,19 +151,15 @@ class LockHelper {
 //Admin force unlock - writes to pending command, bypasses resident validation. Used for emergency override and testing.
 Future<void> forceUnlock(String lockId, String adminUserId) async {
   try {
-    print('Writing to pendingCommands...');
-    await _firestore
-        .collection('locks')
-        .doc(lockId)
-        .collection('pendingCommands')
-        .add({
+    // print('Writing to pendingCommands...');
+    await _rtdb.ref('locks/$lockId/pendingCommand').set({
       'command': 'unlock',
       'requestedBy': adminUserId,
       'type': 'admin_override',
-      'requestedAt': FieldValue.serverTimestamp(),
+      'requestedAt': ServerValue.timestamp,
       'status': 'pending',
     });
-    print('pendingCommands write successful');
+    // print('RTDB write successful');
 
     await _firestore.collection('access_logs').add({
       'lock_id': lockId,
@@ -172,33 +168,29 @@ Future<void> forceUnlock(String lockId, String adminUserId) async {
       'status': 'granted',
       'timestamp': FieldValue.serverTimestamp(),
     });
-    print('access_logs write successful');
+    // print('access_logs write successful');
   } catch (e) {
-    print('forceUnlock error: $e');
+    // print('forceUnlock error: $e');
     rethrow;
   }
 }
 
 Future<void> setLockdown(String lockId, String adminUserId, bool lockdown) async {
   try {
-    await _firestore
-        .collection('locks')
-        .doc(lockId)
-        .collection('pendingCommands')
-        .add({
+    await _rtdb.ref('locks/$lockId/pendingCommand').set({
       'command': lockdown ? 'lockdown' : 'lift_lockdown',
       'requestedBy': adminUserId,
       'type': 'admin_override',
-      'requestedAt': FieldValue.serverTimestamp(),
+      'requestedAt': ServerValue.timestamp,
       'status': 'pending',
     });
 
     await _firestore.collection('locks').doc(lockId).update({
       'isLockedDown': lockdown,
     });
-    print('setLockdown write successful');
+    // print('setLockdown write successful');
   } catch (e) {
-    print('setLockdown error: $e');
+    // print('setLockdown error: $e');
     rethrow;
   }
 } 
