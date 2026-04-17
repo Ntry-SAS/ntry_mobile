@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:share_plus/share_plus.dart';
@@ -85,16 +83,18 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     );
   }
 
-  // Fetches the signed JWT token for the given guest doc. Falls back to the
-  // plain passId if the Cloud Function hasn't written the token yet.
+  // Waits up to 8 s for the Cloud Function to write the signed token, then
+  // returns it. Falls back to fallbackPassId only if the token never arrives.
   Future<String> _getQrData(String guestId, String fallbackPassId) async {
     try {
-      final snap = await FirebaseFirestore.instance
+      return await FirebaseFirestore.instance
           .collection('passkeys')
           .doc(guestId)
-          .get();
-      final token = snap.data()?['token'] as String?;
-      return token ?? fallbackPassId;
+          .snapshots()
+          .where((snap) => snap.data()?['token'] != null)
+          .map((snap) => snap.data()!['token'] as String)
+          .first
+          .timeout(const Duration(seconds: 8));
     } catch (_) {
       return fallbackPassId;
     }
@@ -105,66 +105,121 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     required String guestName,
     required String expiryText,
   }) async {
-    final boundaryKey = GlobalKey();
-    final overlay = Overlay.of(context, rootOverlay: true);
+    const double cardWidth = 360;
+    const double padding = 24.0;
+    const double qrSize = cardWidth - padding * 2;
+    const double spacing = 12.0;
 
-    final completer = Completer<Uint8List?>();
-
-    late final OverlayEntry entry;
-    entry = OverlayEntry(
-      builder: (_) => IgnorePointer(
-        ignoring: true,
-        child: Stack(
-          children: [
-            Positioned(
-              left: -10000,
-              top: -10000,
-              child: Material(
-                color: Colors.transparent,
-                child: RepaintBoundary(
-                  key: boundaryKey,
-                  child: _GuestShareQrImage(
-                    qrData: qrData,
-                    guestName: guestName,
-                    expiryText: expiryText,
-                  ),
-                ),
-              ),
-            ),
-          ],
+    final titlePainter = TextPainter(
+      text: const TextSpan(
+        text: 'Ntry Guest Pass',
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF111827),
         ),
       ),
+      textDirection: ui.TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: qrSize);
+
+    final namePainter = TextPainter(
+      text: TextSpan(
+        text: guestName,
+        style: const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF111827),
+        ),
+      ),
+      textDirection: ui.TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: qrSize);
+
+    final expiryPainter = TextPainter(
+      text: TextSpan(
+        text: 'Expires: $expiryText',
+        style: const TextStyle(fontSize: 14, color: Color(0xFF4B5563)),
+      ),
+      textDirection: ui.TextDirection.ltr,
+      textAlign: TextAlign.center,
+    )..layout(maxWidth: qrSize);
+
+    final cardHeight = padding +
+        titlePainter.height +
+        spacing +
+        qrSize +
+        spacing +
+        namePainter.height +
+        6 +
+        expiryPainter.height +
+        padding;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    // White card background
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, 0, cardWidth, cardHeight),
+        const Radius.circular(20),
+      ),
+      Paint()..color = Colors.white,
     );
 
-    overlay.insert(entry);
+    // Title (centred)
+    titlePainter.paint(
+      canvas,
+      Offset(padding + (qrSize - titlePainter.width) / 2, padding),
+    );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      try {
-        Uint8List? bytes;
-        for (var i = 0; i < 4; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 16));
-          final boundary =
-              boundaryKey.currentContext?.findRenderObject()
-                  as RenderRepaintBoundary?;
-          if (boundary == null || boundary.debugNeedsPaint) {
-            continue;
-          }
-          final image = await boundary.toImage(pixelRatio: 3);
-          final byteData = await image.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          bytes = byteData?.buffer.asUint8List();
-          if (bytes != null) break;
-        }
-        completer.complete(bytes);
-      } catch (_) {
-        completer.complete(null);
-      } finally {
-        entry.remove();
-      }
-    });
+    // QR border box
+    final qrTop = padding + titlePainter.height + spacing;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(padding, qrTop, qrSize, qrSize),
+        const Radius.circular(12),
+      ),
+      Paint()
+        ..color = const Color(0xFFE5E7EB)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
 
-    return completer.future;
+    // QR code (drawn inside the border with a small inset)
+    const qrInset = 12.0;
+    final qrPainter = QrPainter(
+      data: qrData,
+      version: QrVersions.auto,
+      gapless: true,
+      // ignore: deprecated_member_use
+      color: const Color(0xFF000000),
+      // ignore: deprecated_member_use
+      emptyColor: Colors.white,
+    );
+    canvas.save();
+    canvas.translate(padding + qrInset, qrTop + qrInset);
+    qrPainter.paint(canvas, Size(qrSize - qrInset * 2, qrSize - qrInset * 2));
+    canvas.restore();
+
+    // Guest name (centred)
+    final nameTop = qrTop + qrSize + spacing;
+    namePainter.paint(
+      canvas,
+      Offset(padding + (qrSize - namePainter.width) / 2, nameTop),
+    );
+
+    // Expiry (centred)
+    final expiryTop = nameTop + namePainter.height + 6;
+    expiryPainter.paint(
+      canvas,
+      Offset(padding + (qrSize - expiryPainter.width) / 2, expiryTop),
+    );
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(cardWidth.toInt(), cardHeight.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    return byteData?.buffer.asUint8List();
   }
 
   Future<void> _shareGuestPass({
@@ -442,68 +497,3 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
   }
 }
 
-class _GuestShareQrImage extends StatelessWidget {
-  final String qrData;
-  final String guestName;
-  final String expiryText;
-
-  const _GuestShareQrImage({
-    required this.qrData,
-    required this.guestName,
-    required this.expiryText,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 360,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Ntry Guest Pass',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF111827),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFFE5E7EB)),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: QrImageView(
-              data: qrData,
-              size: 220,
-              backgroundColor: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            guestName,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF111827),
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Expires: $expiryText',
-            style: const TextStyle(fontSize: 14, color: Color(0xFF4B5563)),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
