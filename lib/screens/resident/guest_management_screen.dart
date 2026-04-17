@@ -10,8 +10,6 @@ import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 import 'package:intl/intl.dart';
-import 'package:ntry_mobile/auth/biometrics.dart';
-import 'package:ntry_mobile/auth/settings_service.dart';
 
 class GuestManagementScreen extends StatefulWidget {
   final String lockId;
@@ -53,26 +51,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     return DateFormat('MMM d, h:mm a').format(expiry.toLocal());
   }
 
-  Future<void> _handleCreateGuestPass() async {
-    final bool gateEnabled = await SettingsService.isBiometricGateEnabled();
-
-    if (!mounted) return;
-
-    if (!gateEnabled) {
-      await _navigateToCreateGuestPass();
-      return;
-    }
-
-    final bool authenticated = await Biometrics.authenticate(
-      reason: 'Authenticate to create a guest pass',
-    );
-
-    if (!mounted) return;
-
-    if (authenticated) {
-      await _navigateToCreateGuestPass();
-    }
-  }
+  Future<void> _handleCreateGuestPass() => _navigateToCreateGuestPass();
 
   Future<void> _navigateToCreateGuestPass() async {
     await Navigator.push(
