@@ -49,7 +49,7 @@ class BleService extends ChangeNotifier {
       notifyListeners();
     } else if (state == BluetoothAdapterState.on) {
       final uid = authServiceInstance.currentUser?.uid;
-      if (uid != null && authServiceInstance.isLoggedIn) {
+      if (uid != null && authServiceInstance.isResident) {
         initialize(uid);
       }
     }
@@ -57,7 +57,7 @@ class BleService extends ChangeNotifier {
 
   void _onAuthChanged() {
     final uid = authServiceInstance.currentUser?.uid;
-    if (uid != null && authServiceInstance.isLoggedIn) {
+    if (uid != null && authServiceInstance.isResident) {
       initialize(uid);
     } else {
       stop();
