@@ -85,16 +85,18 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     );
   }
 
-  // Fetches the signed JWT token for the given guest doc. Falls back to the
-  // plain passId if the Cloud Function hasn't written the token yet.
+  // Waits up to 8 s for the Cloud Function to write the signed token, then
+  // returns it. Falls back to fallbackPassId only if the token never arrives.
   Future<String> _getQrData(String guestId, String fallbackPassId) async {
     try {
-      final snap = await FirebaseFirestore.instance
+      return await FirebaseFirestore.instance
           .collection('passkeys')
           .doc(guestId)
-          .get();
-      final token = snap.data()?['token'] as String?;
-      return token ?? fallbackPassId;
+          .snapshots()
+          .where((snap) => snap.data()?['token'] != null)
+          .map((snap) => snap.data()!['token'] as String)
+          .first
+          .timeout(const Duration(seconds: 8));
     } catch (_) {
       return fallbackPassId;
     }
