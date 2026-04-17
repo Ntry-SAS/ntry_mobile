@@ -1,12 +1,36 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/database/location_helper.dart';
 import 'package:ntry_mobile/screens/admin/add_location_screen.dart';
 import 'package:ntry_mobile/screens/admin/location_detail_screen.dart';
 
-class LocationManagementScreen extends StatelessWidget {
+class LocationManagementScreen extends StatefulWidget {
   const LocationManagementScreen({super.key});
+
+  @override
+  State<LocationManagementScreen> createState() =>
+      _LocationManagementScreenState();
+}
+
+class _LocationManagementScreenState extends State<LocationManagementScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(() {
+      setState(() => _query = _searchController.text.trim().toLowerCase());
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -17,30 +41,88 @@ class LocationManagementScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Location Management'), elevation: 2),
       body: adminOrg == null
           ? const Center(child: Text('Organization not found.'))
-          : StreamBuilder<QuerySnapshot>(
-              stream: LocationHelper().streamByOrg(adminOrg),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return const Center(child: Text('Error loading locations.'));
-                }
-                final docs = snapshot.data?.docs ?? [];
-                if (docs.isEmpty) {
-                  return const Center(child: Text('No locations found.'));
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: docs.length,
-                  separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (context, index) {
-                    final doc = docs[index];
-                    final data = doc.data() as Map<String, dynamic>;
-                    return _LocationCard(docId: doc.id, data: data);
-                  },
-                );
-              },
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search by location name…',
+                      hintStyle: GoogleFonts.inter(fontSize: 14),
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => _searchController.clear(),
+                            )
+                          : null,
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: colors.outline),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 12,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: StreamBuilder<QuerySnapshot>(
+                    stream: LocationHelper().streamByOrg(adminOrg),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return const Center(
+                          child: Text('Error loading locations.'),
+                        );
+                      }
+                      final allDocs = snapshot.data?.docs ?? [];
+                      final docs = _query.isEmpty
+                          ? allDocs
+                          : allDocs.where((doc) {
+                              final data =
+                                  doc.data() as Map<String, dynamic>;
+                              final name = (data['name'] as String? ?? '')
+                                  .toLowerCase();
+                              return name.contains(_query);
+                            }).toList();
+
+                      if (allDocs.isEmpty) {
+                        return const Center(
+                          child: Text('No locations found.'),
+                        );
+                      }
+                      if (docs.isEmpty) {
+                        return Center(
+                          child: Text(
+                            'No locations match "$_query".',
+                            style: GoogleFonts.inter(
+                              color:
+                                  Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        );
+                      }
+                      return ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: docs.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (context, index) {
+                          final doc = docs[index];
+                          final data = doc.data() as Map<String, dynamic>;
+                          return _LocationCard(docId: doc.id, data: data);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
       floatingActionButton: adminOrg == null
           ? null
@@ -49,8 +131,7 @@ class LocationManagementScreen extends StatelessWidget {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) =>
-                        AddLocationScreen(organization: adminOrg),
+                    builder: (_) => AddLocationScreen(organization: adminOrg),
                   ),
                 );
               },
