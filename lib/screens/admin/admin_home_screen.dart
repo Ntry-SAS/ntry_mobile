@@ -1,11 +1,18 @@
+import 'dart:math' show max;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/Database/location_helper.dart';
 import 'package:ntry_mobile/Database/lock_helper.dart';
 import 'package:ntry_mobile/Database/user_helper.dart';
+import 'package:ntry_mobile/theme/app_colors.dart';
+
+// ── Screen ─────────────────────────────────────────────────────────────────────
 
 class AdminHomeScreen extends StatefulWidget {
   const AdminHomeScreen({super.key});
@@ -43,256 +50,868 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(firstName.isEmpty ? 'Hello...' : 'Hello, $firstName'),
+        title: Text(firstName.isEmpty ? 'Dashboard' : 'Hello, $firstName'),
       ),
-      endDrawer: Drawer(
-        child: SafeArea(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.group_outlined),
-                title: const Text('Manage Users'),
-                onTap: () => _navigate(context, '/admin-home/manage-users'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: const Text('Profile'),
-                onTap: () => _navigate(context, '/profile'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.lock_outline),
-                title: const Text('Lock Management'),
-                onTap: () => _navigate(context, '/admin-home/lock-management'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.location_on_outlined),
-                title: const Text('Location Management'),
-                onTap: () =>
-                    _navigate(context, '/admin-home/location-management'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.history_outlined),
-                title: const Text('Access Log'),
-                onTap: () => _navigate(context, '/admin-home/access-log'),
-              ),
-              const Spacer(),
-              ListTile(
-                leading: Icon(
-                  Icons.logout,
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                ),
-                title: Text(
-                  'Logout',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primaryContainer,
+      endDrawer: _AdminDrawer(onNavigate: (r) => _navigate(context, r)),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _locksStream,
+        builder: (context, locksSnap) {
+          final lockDocs = locksSnap.data?.docs ??
+              <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+          final lockIds = lockDocs.map((d) => d.id).toList();
+
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 24),
+                Text(
+                  'Admin Dashboard',
+                  style: GoogleFonts.inter(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
                   ),
                 ),
-                onTap: () => authServiceInstance.signOut(),
-              ),
-            ],
-          ),
-        ),
+                const SizedBox(height: 2),
+                Text(
+                  _todayLabel(),
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _LiveStatsRow(
+                  approvedStream: _approvedStream,
+                  pendingStream: _pendingStream,
+                  locksStream: _locksStream,
+                  locationsStream: _locationsStream,
+                ),
+                const SizedBox(height: 16),
+                StreamBuilder<QuerySnapshot>(
+                  stream: _pendingStream,
+                  builder: (ctx, snap) {
+                    final count = snap.data?.docs.length ?? 0;
+                    if (count == 0) return const SizedBox.shrink();
+                    return Column(
+                      children: [
+                        _PendingAlertCard(
+                          count: count,
+                          onTap: () =>
+                              context.push('/admin-home/manage-users'),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    );
+                  },
+                ),
+                if (lockDocs.isNotEmpty) ...[
+                  _LockStatusSection(lockDocs: lockDocs),
+                  const SizedBox(height: 16),
+                ],
+                if (lockIds.isNotEmpty) ...[
+                  _AnalyticsSection(
+                    key: ValueKey(lockIds.join(',')),
+                    lockIds: lockIds,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                _NavCardsGrid(pendingStream: _pendingStream),
+                const SizedBox(height: 32),
+              ],
+            ),
+          );
+        },
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+    );
+  }
+}
+
+String _todayLabel() {
+  final now = DateTime.now();
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  const days = [
+    'Sunday', 'Monday', 'Tuesday', 'Wednesday',
+    'Thursday', 'Friday', 'Saturday',
+  ];
+  return '${days[now.weekday % 7]}, ${months[now.month - 1]} ${now.day}';
+}
+
+// ── Drawer ─────────────────────────────────────────────────────────────────────
+
+class _AdminDrawer extends StatelessWidget {
+  final void Function(String route) onNavigate;
+  const _AdminDrawer({required this.onNavigate});
+
+  @override
+  Widget build(BuildContext context) {
+    return Drawer(
+      child: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(height: 32),
-            Text(
-              'Admin Dashboard',
-              style: GoogleFonts.inter(
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
+            ListTile(
+              leading: const Icon(Icons.group_outlined),
+              title: const Text('Manage Users'),
+              onTap: () => onNavigate('/admin-home/manage-users'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_circle_outlined),
+              title: const Text('Profile'),
+              onTap: () => onNavigate('/profile'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: const Text('Lock Management'),
+              onTap: () => onNavigate('/admin-home/lock-management'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: const Text('Location Management'),
+              onTap: () => onNavigate('/admin-home/location-management'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.history_outlined),
+              title: const Text('Access Log'),
+              onTap: () => onNavigate('/admin-home/access-log'),
+            ),
+            const Spacer(),
+            ListTile(
+              leading: Icon(
+                Icons.logout,
+                color: Theme.of(context).colorScheme.primaryContainer,
               ),
+              title: Text(
+                'Logout',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                ),
+              ),
+              onTap: () => authServiceInstance.signOut(),
             ),
-            const SizedBox(height: 24),
-
-            _buildLiveStatsCard(context),
-            const SizedBox(height: 24),
-
-            // Dynamic alert — only renders when there are pending users
-            StreamBuilder(
-              stream: _pendingStream,
-              builder: (context, snapshot) {
-                final count = snapshot.data?.docs.length ?? 0;
-                if (count == 0) return const SizedBox.shrink();
-                return Column(
-                  children: [
-                    _buildAlertCard(
-                      context,
-                      title: 'Pending Approval',
-                      subtitle:
-                          '$count user${count == 1 ? '' : 's'} awaiting approval',
-                      actionLabel: 'Review',
-                      actionColor: Theme.of(context).colorScheme.primary,
-                      onTap: () => context.push('/admin-home/manage-users'),
-                    ),
-                    const SizedBox(height: 32),
-                  ],
-                );
-              },
-            ),
-
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final cardWidth = (constraints.maxWidth - 16) / 2;
-                const cardHeight = 110.0;
-                return Wrap(
-                  spacing: 16,
-                  runSpacing: 16,
-                  children: [
-                    SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: StreamBuilder(
-                        stream: _pendingStream,
-                        builder: (context, badgeSnapshot) {
-                          final pendingCount =
-                              badgeSnapshot.data?.docs.length ?? 0;
-                          return _dashboardCard(
-                            context,
-                            title: 'Manage Users',
-                            icon: Icons.group_outlined,
-                            route: '/admin-home/manage-users',
-                            badgeCount: pendingCount > 0 ? pendingCount : null,
-                          );
-                        },
-                      ),
-                    ),
-                    SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: _dashboardCard(
-                        context,
-                        title: 'Profile',
-                        icon: Icons.account_circle_outlined,
-                        route: '/profile',
-                      ),
-                    ),
-                    SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: _dashboardCard(
-                        context,
-                        title: 'Lock Management',
-                        icon: Icons.lock_outline,
-                        route: '/admin-home/lock-management',
-                      ),
-                    ),
-                    SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: _dashboardCard(
-                        context,
-                        title: 'Location Management',
-                        icon: Icons.location_on_outlined,
-                        route: '/admin-home/location-management',
-                      ),
-                    ),
-                    SizedBox(
-                      width: constraints.maxWidth,
-                      height: cardHeight,
-                      child: _dashboardCard(
-                        context,
-                        title: 'Access Log',
-                        icon: Icons.history_outlined,
-                        route: '/admin-home/access-log',
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 32),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildLiveStatsCard(BuildContext context) {
+// ── Live Stats Row ─────────────────────────────────────────────────────────────
+
+class _LiveStatsRow extends StatelessWidget {
+  final Stream<QuerySnapshot<Map<String, dynamic>>> approvedStream;
+  final Stream<QuerySnapshot<Map<String, dynamic>>> pendingStream;
+  final Stream<QuerySnapshot<Map<String, dynamic>>> locksStream;
+  final Stream<QuerySnapshot<Map<String, dynamic>>> locationsStream;
+
+  const _LiveStatsRow({
+    required this.approvedStream,
+    required this.pendingStream,
+    required this.locksStream,
+    required this.locationsStream,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       decoration: BoxDecoration(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: colors.outline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          Text(
-            'System Overview',
-            style: GoogleFonts.inter(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
+          _StreamStat(
+            label: 'Users',
+            stream: approvedStream,
+            icon: Icons.people_outline,
           ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _streamMetric('Users', _approvedStream, colors),
-              _streamMetric('Pending', _pendingStream, colors),
-              _streamMetric('Locks', _locksStream, colors),
-              _streamMetric('Locations', _locationsStream, colors),
-            ],
+          _VertDivider(),
+          _StreamStat(
+            label: 'Pending',
+            stream: pendingStream,
+            icon: Icons.pending_outlined,
+            isAlert: true,
+          ),
+          _VertDivider(),
+          _StreamStat(
+            label: 'Locks',
+            stream: locksStream,
+            icon: Icons.lock_outline,
+          ),
+          _VertDivider(),
+          _StreamStat(
+            label: 'Locations',
+            stream: locationsStream,
+            icon: Icons.location_on_outlined,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _streamMetric(
-    String label,
-    Stream<QuerySnapshot<Map<String, dynamic>>> stream,
-    ColorScheme colors,
-  ) {
-    return StreamBuilder(
+class _VertDivider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 40,
+      width: 1,
+      color: Theme.of(context).colorScheme.outlineVariant,
+    );
+  }
+}
+
+class _StreamStat extends StatelessWidget {
+  final String label;
+  final Stream<QuerySnapshot<Map<String, dynamic>>> stream;
+  final IconData icon;
+  final bool isAlert;
+
+  const _StreamStat({
+    required this.label,
+    required this.stream,
+    required this.icon,
+    this.isAlert = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return StreamBuilder<QuerySnapshot>(
       stream: stream,
-      builder: (context, snapshot) {
-        final value = snapshot.data?.docs.length.toString() ?? '—';
-        return _buildStatusMetric(label, value, colors);
+      builder: (ctx, snap) {
+        final count = snap.data?.docs.length ?? 0;
+        final color =
+            isAlert && count > 0 ? colors.error : colors.primary;
+        return Column(
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(height: 4),
+            Text(
+              '$count',
+              style: GoogleFonts.inter(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+            Text(
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 11,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        );
       },
     );
   }
+}
 
-  Widget _buildStatusMetric(String label, String value, ColorScheme colors) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: GoogleFonts.inter(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: colors.primary,
+// ── Pending Alert ──────────────────────────────────────────────────────────────
+
+class _PendingAlertCard extends StatelessWidget {
+  final int count;
+  final VoidCallback onTap;
+  const _PendingAlertCard({required this.count, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.errorContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              Icon(
+                Icons.notifications_outlined,
+                color: colors.onErrorContainer,
+                size: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '$count user${count == 1 ? '' : 's'} awaiting approval',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onErrorContainer,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.arrow_forward_ios,
+                size: 14,
+                color: colors.onErrorContainer,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 4),
+      ),
+    );
+  }
+}
+
+// ── Lock Status ────────────────────────────────────────────────────────────────
+
+class _LockStatusSection extends StatelessWidget {
+  final List<QueryDocumentSnapshot<Map<String, dynamic>>> lockDocs;
+  const _LockStatusSection({required this.lockDocs});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Text(
-          label,
+          'Lock Status',
           style: GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w400,
-            color: colors.onSurfaceVariant,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: lockDocs.length,
+            separatorBuilder: (_, sep) => const SizedBox(width: 8),
+            itemBuilder: (ctx, i) {
+              final data = lockDocs[i].data();
+              final status = data['status'] as String? ?? 'locked';
+              final isLockdown = data['isLockedDown'] as bool? ?? false;
+              final name = data['name'] as String? ?? lockDocs[i].id;
+              final room = data['room'] as String?;
+
+              final color = isLockdown
+                  ? colors.error
+                  : status == 'unlocked'
+                      ? AppColors.accent
+                      : colors.onSurfaceVariant;
+              final displayName = room != null ? '$name · $room' : name;
+
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: color.withAlpha(20),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: color.withAlpha(80)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: color,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      displayName,
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _dashboardCard(
-    BuildContext context, {
-    required String title,
-    required IconData icon,
-    required String route,
-    int? badgeCount,
-  }) {
+// ── Analytics Section ──────────────────────────────────────────────────────────
+
+class _AnalyticsSection extends StatefulWidget {
+  final List<String> lockIds;
+  const _AnalyticsSection({required this.lockIds, super.key});
+
+  @override
+  State<_AnalyticsSection> createState() => _AnalyticsSectionState();
+}
+
+class _AnalyticsSectionState extends State<_AnalyticsSection> {
+  late Future<List<AccessLog>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = AccessLogHelper().getRecentByLockIds(widget.lockIds, days: 7);
+  }
+
+  @override
+  void didUpdateWidget(_AnalyticsSection old) {
+    super.didUpdateWidget(old);
+    if (old.lockIds.join(',') != widget.lockIds.join(',')) {
+      setState(() {
+        _future =
+            AccessLogHelper().getRecentByLockIds(widget.lockIds, days: 7);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<AccessLog>>(
+      future: _future,
+      builder: (context, snap) {
+        final logs = snap.data;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ActivityChart(logs: logs),
+            if (logs != null && logs.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _RecentActivitySection(logs: logs),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ── Activity Chart ─────────────────────────────────────────────────────────────
+
+class _ActivityChart extends StatelessWidget {
+  final List<AccessLog>? logs;
+  const _ActivityChart({required this.logs});
+
+  String _dayKey(DateTime dt) {
+    final l = dt.toLocal();
+    return '${l.year}-${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')}';
+  }
+
+  String _barLabel(int daysBack) {
+    if (daysBack == 0) return 'Today';
+    if (daysBack == 1) return 'Yest';
+    final dt = DateTime.now().subtract(Duration(days: daysBack));
+    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    return names[dt.weekday % 7];
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
+    final Map<String, int> counts = {};
+    if (logs != null) {
+      for (final log in logs!) {
+        final key = _dayKey(log.timestamp);
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+
+    final now = DateTime.now();
+    final bars = List.generate(7, (i) {
+      final daysBack = 6 - i;
+      final base = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: daysBack));
+      final key = _dayKey(base);
+      final count = counts[key] ?? 0;
+      final isToday = daysBack == 0;
+
+      return BarChartGroupData(
+        x: i,
+        barRods: [
+          BarChartRodData(
+            toY: count.toDouble(),
+            gradient: LinearGradient(
+              colors: isToday
+                  ? [colors.primary, colors.primary]
+                  : [
+                      colors.primary.withAlpha(90),
+                      colors.primary.withAlpha(150),
+                    ],
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+            ),
+            width: 24,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(5)),
+          ),
+        ],
+      );
+    });
+
+    final maxCount =
+        counts.values.fold(0, (a, b) => max(a, b));
+    final hasData = maxCount > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Access Activity',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              'Last 7 days',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          height: 180,
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.outline),
+          ),
+          child: logs == null
+              ? const Center(
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : !hasData
+                  ? Center(
+                      child: Text(
+                        'No activity in the last 7 days',
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : BarChart(
+                      BarChartData(
+                        barGroups: bars,
+                        maxY: max(5, maxCount * 1.3),
+                        gridData: FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                          getDrawingHorizontalLine: (_) => FlLine(
+                            color: colors.outlineVariant,
+                            strokeWidth: 0.8,
+                          ),
+                        ),
+                        borderData: FlBorderData(show: false),
+                        titlesData: FlTitlesData(
+                          show: true,
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              reservedSize: 28,
+                              getTitlesWidget: (value, meta) =>
+                                  SideTitleWidget(
+                                axisSide: meta.axisSide,
+                                child: Text(
+                                  _barLabel(6 - value.toInt()),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 11,
+                                    fontWeight: value.toInt() == 6
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                    color: value.toInt() == 6
+                                        ? colors.primary
+                                        : colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          leftTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          topTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          rightTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                        ),
+                        barTouchData: BarTouchData(
+                          touchTooltipData: BarTouchTooltipData(
+                            getTooltipColor: (_) => colors.inverseSurface,
+                            getTooltipItem: (group, gi, rod, ri) {
+                              final n = rod.toY.round();
+                              return BarTooltipItem(
+                                '$n ${n == 1 ? 'access' : 'accesses'}',
+                                GoogleFonts.inter(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.onInverseSurface,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      duration: const Duration(milliseconds: 400),
+                      curve: Curves.easeOut,
+                    ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Recent Activity ────────────────────────────────────────────────────────────
+
+class _RecentActivitySection extends StatelessWidget {
+  final List<AccessLog> logs;
+  const _RecentActivitySection({required this.logs});
+
+  String _relativeTime(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final recent = logs.take(4).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Recent Activity',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            GestureDetector(
+              onTap: () => context.push('/admin-home/access-log'),
+              child: Text(
+                'View all',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: colors.primary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colors.outline),
+          ),
+          child: ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: recent.length,
+            separatorBuilder: (_, sep) => Divider(
+              height: 1,
+              indent: 56,
+              color: colors.outlineVariant,
+            ),
+            itemBuilder: (ctx, i) {
+              final log = recent[i];
+              final method = log.method.toLowerCase();
+              final failed =
+                  log.status == 'failed' || log.status == 'denied';
+
+              final color = failed
+                  ? colors.error
+                  : method == 'ble' || method == 'bluetooth'
+                      ? const Color(0xFF4A9EFF)
+                      : method == 'guest'
+                          ? const Color(0xFFFFAB40)
+                          : colors.onSurfaceVariant;
+              final icon = failed
+                  ? Icons.lock_outline
+                  : method == 'ble' || method == 'bluetooth'
+                      ? Icons.bluetooth
+                      : method == 'guest'
+                          ? Icons.qr_code_scanner
+                          : Icons.lock_open;
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: color.withAlpha(25),
+                        shape: BoxShape.circle,
+                      ),
+                      child:
+                          Icon(icon, size: 16, color: color),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            log.visitorName ?? 'Resident',
+                            style: GoogleFonts.inter(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          Text(
+                            failed ? 'Denied' : 'Granted',
+                            style: GoogleFonts.inter(
+                              fontSize: 11,
+                              color: failed
+                                  ? colors.error
+                                  : colors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      _relativeTime(log.timestamp),
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Nav Cards Grid ─────────────────────────────────────────────────────────────
+
+class _NavCardsGrid extends StatelessWidget {
+  final Stream<QuerySnapshot<Map<String, dynamic>>> pendingStream;
+  const _NavCardsGrid({required this.pendingStream});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: pendingStream,
+      builder: (ctx, snap) {
+        final pendingCount = snap.data?.docs.length ?? 0;
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final cardWidth = (constraints.maxWidth - 16) / 2;
+            const cardHeight = 96.0;
+            return Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                SizedBox(
+                  width: cardWidth,
+                  height: cardHeight,
+                  child: _NavCard(
+                    title: 'Manage Users',
+                    icon: Icons.group_outlined,
+                    route: '/admin-home/manage-users',
+                    badgeCount:
+                        pendingCount > 0 ? pendingCount : null,
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  height: cardHeight,
+                  child: const _NavCard(
+                    title: 'Lock Management',
+                    icon: Icons.lock_outline,
+                    route: '/admin-home/lock-management',
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  height: cardHeight,
+                  child: const _NavCard(
+                    title: 'Locations',
+                    icon: Icons.location_on_outlined,
+                    route: '/admin-home/location-management',
+                  ),
+                ),
+                SizedBox(
+                  width: cardWidth,
+                  height: cardHeight,
+                  child: const _NavCard(
+                    title: 'Access Log',
+                    icon: Icons.history_outlined,
+                    route: '/admin-home/access-log',
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _NavCard extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final String route;
+  final int? badgeCount;
+
+  const _NavCard({
+    required this.title,
+    required this.icon,
+    required this.route,
+    this.badgeCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => context.push(route),
@@ -306,29 +925,31 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 32, color: colors.primary),
-            const SizedBox(height: 4),
+            Icon(icon, size: 28, color: colors.primary),
+            const SizedBox(height: 6),
             Text(
               title,
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
             if (badgeCount != null) ...[
-              const SizedBox(height: 2),
+              const SizedBox(height: 4),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
                 decoration: BoxDecoration(
                   color: colors.error,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '$badgeCount',
                   style: GoogleFonts.inter(
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: colors.onError,
                   ),
@@ -337,62 +958,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             ],
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildAlertCard(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required String actionLabel,
-    required Color actionColor,
-    VoidCallback? onTap,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.inter(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: actionColor,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: GoogleFonts.inter(
-                  fontSize: 12,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          GestureDetector(
-            onTap: onTap,
-            child: Text(
-              actionLabel,
-              style: GoogleFonts.inter(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: actionColor,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
