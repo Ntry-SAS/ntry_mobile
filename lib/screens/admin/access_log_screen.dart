@@ -129,84 +129,15 @@ class _LockPicker extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.5,
-          minChildSize: 0.3,
-          maxChildSize: 0.85,
-          expand: false,
-          builder: (_, scrollController) {
-            return Column(
-              children: [
-                const SizedBox(height: 12),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                  child: Text(
-                    'Select Lock',
-                    style: GoogleFonts.inter(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: ListView.builder(
-                    controller: scrollController,
-                    itemCount: locks.length,
-                    itemBuilder: (_, i) {
-                      final data = locks[i].data();
-                      final id = locks[i].id;
-                      final name = data['name'] as String? ?? id;
-                      final room = data['room'] as String?;
-                      final isSelected = id == selectedId;
-
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: isSelected
-                              ? colors.primaryContainer
-                              : colors.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.lock_outline,
-                            size: 18,
-                            color: isSelected
-                                ? colors.primary
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                        title: Text(
-                          name,
-                          style: GoogleFonts.inter(
-                            fontWeight: isSelected
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                        subtitle: room != null ? Text('Room $room') : null,
-                        trailing: isSelected
-                            ? Icon(Icons.check, color: colors.primary)
-                            : null,
-                        onTap: () {
-                          onSelected(id, name);
-                          Navigator.of(ctx).pop();
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (ctx) => _LockPickerSheet(
+        locks: locks,
+        selectedId: selectedId,
+        colors: colors,
+        onSelected: (id, name) {
+          onSelected(id, name);
+          Navigator.of(ctx).pop();
+        },
+      ),
     );
   }
 
@@ -236,6 +167,171 @@ class _LockPicker extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ── Lock picker sheet with search ─────────────────────────────────────────────
+
+class _LockPickerSheet extends StatefulWidget {
+  final List<QueryDocumentSnapshot<Map<String, dynamic>>> locks;
+  final String? selectedId;
+  final ColorScheme colors;
+  final void Function(String id, String name) onSelected;
+
+  const _LockPickerSheet({
+    required this.locks,
+    required this.selectedId,
+    required this.colors,
+    required this.onSelected,
+  });
+
+  @override
+  State<_LockPickerSheet> createState() => _LockPickerSheetState();
+}
+
+class _LockPickerSheetState extends State<_LockPickerSheet> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(() {
+      setState(() => _query = _searchController.text.trim().toLowerCase());
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final filtered = _query.isEmpty
+        ? widget.locks
+        : widget.locks.where((doc) {
+            final data = doc.data();
+            final name = (data['name'] as String? ?? '').toLowerCase();
+            final room = (data['room'] as String? ?? '').toLowerCase();
+            return name.contains(_query) || room.contains(_query);
+          }).toList();
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.55,
+      minChildSize: 0.35,
+      maxChildSize: 0.9,
+      expand: false,
+      builder: (_, scrollController) {
+        return Column(
+          children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colors.outlineVariant,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Select Lock',
+                    style: GoogleFonts.inter(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _searchController,
+                    autofocus: false,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search by name or room…',
+                      hintStyle: GoogleFonts.inter(fontSize: 14),
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => _searchController.clear(),
+                            )
+                          : null,
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: colors.outline),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No locks match "$_query".',
+                        style: GoogleFonts.inter(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: scrollController,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final data = filtered[i].data();
+                        final id = filtered[i].id;
+                        final name = data['name'] as String? ?? id;
+                        final room = data['room'] as String?;
+                        final isSelected = id == widget.selectedId;
+
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: isSelected
+                                ? colors.primaryContainer
+                                : colors.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.lock_outline,
+                              size: 18,
+                              color: isSelected
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
+                          title: Text(
+                            name,
+                            style: GoogleFonts.inter(
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                          subtitle: room != null ? Text('Room $room') : null,
+                          trailing: isSelected
+                              ? Icon(Icons.check, color: colors.primary)
+                              : null,
+                          onTap: () => widget.onSelected(id, name),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
