@@ -136,6 +136,51 @@ class AccessLogHelper {
           .limit(limit)
           .get();
 
+  /// Returns the timestamp of the most recent access log for [lockId], or null
+  /// if no logs exist. Requires the composite index on (lock_id ASC, timestamp DESC).
+  Future<DateTime?> getLatestTimestamp(String lockId) async {
+    try {
+      final snap = await _firestore
+          .collection('access_logs')
+          .where('lock_id', isEqualTo: lockId)
+          .orderBy('timestamp', descending: true)
+          .limit(1)
+          .get();
+      if (snap.docs.isEmpty) return null;
+      final ts = snap.docs.first.data()['timestamp'] as Timestamp?;
+      return ts?.toDate();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Fetch the most recent access logs across a set of locks (up to 200 total).
+  /// Uses the (lock_id ASC, timestamp DESC) composite index. No date filter —
+  /// the chart groups results client-side into the last 7 calendar days.
+  Future<List<AccessLog>> getRecentByLockIds(List<String> lockIds) async {
+    if (lockIds.isEmpty) return [];
+    try {
+      final results = <AccessLog>[];
+      for (var i = 0; i < lockIds.length; i += 30) {
+        final chunk = lockIds.sublist(
+          i,
+          (i + 30).clamp(0, lockIds.length),
+        );
+        final snap = await _firestore
+            .collection('access_logs')
+            .where('lock_id', whereIn: chunk)
+            .orderBy('timestamp', descending: true)
+            .limit(200)
+            .get();
+        results.addAll(snap.docs.map(AccessLog.fromFirestore));
+      }
+      results.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      return results.length > 200 ? results.sublist(0, 200) : results;
+    } catch (_) {
+      return [];
+    }
+  }
+
   /// Count failed access attempts for a lock in the last [minutes] minutes.
   Future<int> getRecentFailedAttempts(
     String lockId, {
