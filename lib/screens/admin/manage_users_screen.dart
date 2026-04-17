@@ -400,7 +400,7 @@ class _UserCard extends StatelessWidget {
               )
             else if (role == 'resident' && lockId != null)
               Text(
-                'Lock ID: $lockId',
+                'Assigned to lock',
                 style: GoogleFonts.inter(
                   fontSize: 12,
                   color: colors.onSurfaceVariant,

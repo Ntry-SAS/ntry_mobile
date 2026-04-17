@@ -408,8 +408,8 @@ class _Drawer extends StatelessWidget {
               onTap: () => onNavigate('/home/activity'),
             ),
             ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('Device Settings'),
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Door Info'),
               onTap: () => onNavigate('/home/settings'),
             ),
             ListTile(

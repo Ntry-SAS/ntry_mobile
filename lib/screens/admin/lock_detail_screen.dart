@@ -225,7 +225,10 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      LockStatusCard(data: liveData ?? widget.initialData),
+                      LockStatusCard(
+                        data: liveData ?? widget.initialData,
+                        lockId: widget.lockId,
+                      ),
                       const SizedBox(height: 24),
                       const LockSectionLabel('Lock Details'),
                       const SizedBox(height: 12),
