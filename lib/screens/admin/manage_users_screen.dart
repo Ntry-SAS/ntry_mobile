@@ -16,22 +16,29 @@ class ManageUsersScreen extends StatefulWidget {
 class _ManageUsersScreenState extends State<ManageUsersScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  final _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _searchController.addListener(() {
+      setState(() => _query = _searchController.text.trim().toLowerCase());
+    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final adminOrg = authServiceInstance.organization;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -46,11 +53,44 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
       ),
       body: adminOrg == null
           ? const Center(child: Text('Unable to load organization.'))
-          : TabBarView(
-              controller: _tabController,
+          : Column(
               children: [
-                _PendingTab(adminOrg: adminOrg),
-                _AllUsersTab(adminOrg: adminOrg),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: 'Search by name, email, or room…',
+                      hintStyle: GoogleFonts.inter(fontSize: 14),
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _query.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => _searchController.clear(),
+                            )
+                          : null,
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: colors.outline),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        vertical: 10,
+                        horizontal: 12,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _PendingTab(adminOrg: adminOrg, query: _query),
+                      _AllUsersTab(adminOrg: adminOrg, query: _query),
+                    ],
+                  ),
+                ),
               ],
             ),
     );
@@ -61,7 +101,17 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
 
 class _PendingTab extends StatelessWidget {
   final String adminOrg;
-  const _PendingTab({required this.adminOrg});
+  final String query;
+  const _PendingTab({required this.adminOrg, required this.query});
+
+  bool _matches(Map<String, dynamic> data, String q) {
+    if (q.isEmpty) return true;
+    final first = (data['first_name'] as String? ?? '').toLowerCase();
+    final last = (data['last_name'] as String? ?? '').toLowerCase();
+    final email = (data['email'] as String? ?? '').toLowerCase();
+    return first.contains(q) || last.contains(q) || email.contains(q) ||
+        '$first $last'.contains(q);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +121,12 @@ class _PendingTab extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+        final allDocs = snapshot.data?.docs ?? [];
+        final docs = allDocs
+            .where((d) => _matches(d.data() as Map<String, dynamic>, query))
+            .toList();
+
+        if (allDocs.isEmpty) {
           return Center(
             child: Text(
               'No pending requests.',
@@ -81,7 +136,16 @@ class _PendingTab extends StatelessWidget {
             ),
           );
         }
-        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return Center(
+            child: Text(
+              'No matches for "$query".',
+              style: GoogleFonts.inter(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          );
+        }
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: docs.length,
@@ -104,7 +168,21 @@ class _PendingTab extends StatelessWidget {
 
 class _AllUsersTab extends StatelessWidget {
   final String adminOrg;
-  const _AllUsersTab({required this.adminOrg});
+  final String query;
+  const _AllUsersTab({required this.adminOrg, required this.query});
+
+  bool _matches(Map<String, dynamic> data, String q) {
+    if (q.isEmpty) return true;
+    final first = (data['first_name'] as String? ?? '').toLowerCase();
+    final last = (data['last_name'] as String? ?? '').toLowerCase();
+    final email = (data['email'] as String? ?? '').toLowerCase();
+    final lockId = (data['lock_id'] as String? ?? '').toLowerCase();
+    return first.contains(q) ||
+        last.contains(q) ||
+        email.contains(q) ||
+        lockId.contains(q) ||
+        '$first $last'.contains(q);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +192,12 @@ class _AllUsersTab extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+        final allDocs = snapshot.data?.docs ?? [];
+        final docs = allDocs
+            .where((d) => _matches(d.data() as Map<String, dynamic>, query))
+            .toList();
+
+        if (allDocs.isEmpty) {
           return Center(
             child: Text(
               'No approved users.',
@@ -124,7 +207,16 @@ class _AllUsersTab extends StatelessWidget {
             ),
           );
         }
-        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) {
+          return Center(
+            child: Text(
+              'No matches for "$query".',
+              style: GoogleFonts.inter(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          );
+        }
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: docs.length,
