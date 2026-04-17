@@ -16,6 +16,29 @@ class AccessLogView extends StatelessWidget {
 
   const AccessLogView({super.key, required this.lockId});
 
+  // ── Day grouping helpers ────────────────────────────────────────────────
+
+  String _dayKey(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.year}-${local.month}-${local.day}';
+  }
+
+  String _dayLabel(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final local = dt.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    if (day == today) return 'Today';
+    if (day == yesterday) return 'Yesterday';
+    const months = [
+      '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final suffix = now.year != local.year ? ', ${local.year}' : '';
+    return '${months[local.month]} ${local.day}$suffix';
+  }
+
   // ── Formatting helpers ──────────────────────────────────────────────────
 
   String _formatDateTime(DateTime dt) {
@@ -124,12 +147,54 @@ class AccessLogView extends StatelessWidget {
           );
         }
 
+        // Build a flat list interleaved with day-header items.
+        final items = <_ListItem>[];
+        String? lastDay;
+        for (final doc in docs) {
+          final log = AccessLog.fromFirestore(doc);
+          final dayKey = _dayKey(log.timestamp);
+          if (dayKey != lastDay) {
+            items.add(_DayHeader(label: _dayLabel(log.timestamp)));
+            lastDay = dayKey;
+          }
+          items.add(_LogEntry(log: log));
+        }
+
         return ListView.builder(
-          itemCount: docs.length,
-          itemBuilder: (context, index) =>
-              _buildLogTile(AccessLog.fromFirestore(docs[index]), colors),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            if (item is _DayHeader) return _buildDayHeader(item.label, colors);
+            return _buildLogTile((item as _LogEntry).log, colors);
+          },
         );
       },
+    );
+  }
+
+  Widget _buildDayHeader(String label, ColorScheme colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurfaceVariant,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Divider(
+              height: 1,
+              color: colors.outlineVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -262,4 +327,18 @@ class AccessLogView extends StatelessWidget {
       ),
     );
   }
+}
+
+// ── List item types ───────────────────────────────────────────────────────────
+
+sealed class _ListItem {}
+
+final class _DayHeader extends _ListItem {
+  final String label;
+  _DayHeader({required this.label});
+}
+
+final class _LogEntry extends _ListItem {
+  final AccessLog log;
+  _LogEntry({required this.log});
 }
