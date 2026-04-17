@@ -415,6 +415,11 @@ class _AnalyticsSectionState extends State<_AnalyticsSection> {
 
 // ── Activity Chart ─────────────────────────────────────────────────────────────
 
+const _bleBlue      = Color(0xFF4A9EFF);
+const _guestAmber   = Color(0xFFFFAB40);
+const _manualPink   = Color.fromARGB(255, 224, 96, 152);
+const _overridePurple = Color.fromARGB(255, 111, 86, 224);
+
 class _ActivityChart extends StatelessWidget {
   final List<AccessLog>? logs;
   const _ActivityChart({required this.logs});
@@ -424,50 +429,77 @@ class _ActivityChart extends StatelessWidget {
     return '${l.year}-${l.month.toString().padLeft(2, '0')}-${l.day.toString().padLeft(2, '0')}';
   }
 
+  // Never abbreviate to "Yest" — use the weekday name for every non-today bar.
   String _barLabel(int daysBack) {
     if (daysBack == 0) return 'Today';
-    if (daysBack == 1) return 'Yest';
     final dt = DateTime.now().subtract(Duration(days: daysBack));
     const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     return names[dt.weekday % 7];
   }
 
+  String _methodKey(String method) => switch (method.toLowerCase()) {
+        'ble' || 'bluetooth' => 'ble',
+        'guest'              => 'guest',
+        'manual'             => 'manual',
+        'admin_override'     => 'override',
+        _                    => 'other',
+      };
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    final Map<String, int> counts = {};
+    // Build per-day, per-method counts.
+    final Map<String, Map<String, int>> dayCounts = {};
     if (logs != null) {
       for (final log in logs!) {
-        final key = _dayKey(log.timestamp);
-        counts[key] = (counts[key] ?? 0) + 1;
+        final day = _dayKey(log.timestamp);
+        final mk  = _methodKey(log.method);
+        (dayCounts[day] ??= {})[mk] = ((dayCounts[day]?[mk]) ?? 0) + 1;
       }
     }
 
     final now = DateTime.now();
+    int maxTotal = 0;
+
     final bars = List.generate(7, (i) {
       final daysBack = 6 - i;
       final base = DateTime(now.year, now.month, now.day)
           .subtract(Duration(days: daysBack));
-      final key = _dayKey(base);
-      final count = counts[key] ?? 0;
-      final isToday = daysBack == 0;
+      final methods = dayCounts[_dayKey(base)] ?? {};
+
+      final ble      = methods['ble']      ?? 0;
+      final guest    = methods['guest']    ?? 0;
+      final manual   = methods['manual']   ?? 0;
+      final override = methods['override'] ?? 0;
+      final other    = methods['other']    ?? 0;
+      final total    = ble + guest + manual + override + other;
+      if (total > maxTotal) maxTotal = total;
+
+      final stackItems = <BarChartRodStackItem>[];
+      var cursor = 0.0;
+      void addStack(int count, Color color) {
+        if (count <= 0) return;
+        stackItems.add(
+          BarChartRodStackItem(cursor, cursor + count, color),
+        );
+        cursor += count;
+      }
+      addStack(ble,      _bleBlue);
+      addStack(guest,    _guestAmber);
+      addStack(manual,   _manualPink);
+      addStack(override, _overridePurple);
+      addStack(other,    colors.onSurfaceVariant.withAlpha(120));
 
       return BarChartGroupData(
         x: i,
         barRods: [
           BarChartRodData(
-            toY: count.toDouble(),
-            gradient: LinearGradient(
-              colors: isToday
-                  ? [colors.primary, colors.primary]
-                  : [
-                      colors.primary.withAlpha(90),
-                      colors.primary.withAlpha(150),
-                    ],
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-            ),
+            toY: total.toDouble(),
+            color: stackItems.isEmpty
+                ? colors.outline.withAlpha(0)
+                : null,
+            rodStackItems: stackItems.isNotEmpty ? stackItems : null,
             width: 24,
             borderRadius:
                 const BorderRadius.vertical(top: Radius.circular(5)),
@@ -476,9 +508,7 @@ class _ActivityChart extends StatelessWidget {
       );
     });
 
-    final maxCount =
-        counts.values.fold(0, (a, b) => max(a, b));
-    final hasData = maxCount > 0;
+    final hasData = maxTotal > 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,98 +534,155 @@ class _ActivityChart extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Container(
-          height: 180,
-          padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+          padding: const EdgeInsets.fromLTRB(4, 16, 4, 12),
           decoration: BoxDecoration(
             color: colors.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: colors.outline),
           ),
           child: logs == null
-              ? const Center(
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+              ? const SizedBox(
+                  height: 160,
+                  child: Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
                 )
               : !hasData
-                  ? Center(
-                      child: Text(
-                        'No activity in the last 7 days',
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          color: colors.onSurfaceVariant,
+                  ? SizedBox(
+                      height: 160,
+                      child: Center(
+                        child: Text(
+                          'No activity in the last 7 days',
+                          style: GoogleFonts.inter(
+                            fontSize: 13,
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     )
-                  : BarChart(
-                      BarChartData(
-                        barGroups: bars,
-                        maxY: max(5, maxCount * 1.3),
-                        gridData: FlGridData(
-                          show: true,
-                          drawVerticalLine: false,
-                          getDrawingHorizontalLine: (_) => FlLine(
-                            color: colors.outlineVariant,
-                            strokeWidth: 0.8,
-                          ),
-                        ),
-                        borderData: FlBorderData(show: false),
-                        titlesData: FlTitlesData(
-                          show: true,
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 28,
-                              getTitlesWidget: (value, meta) =>
-                                  SideTitleWidget(
-                                axisSide: meta.axisSide,
-                                child: Text(
-                                  _barLabel(6 - value.toInt()),
-                                  style: GoogleFonts.inter(
-                                    fontSize: 11,
-                                    fontWeight: value.toInt() == 6
-                                        ? FontWeight.w700
-                                        : FontWeight.w400,
-                                    color: value.toInt() == 6
-                                        ? colors.primary
-                                        : colors.onSurfaceVariant,
+                  : Column(
+                      children: [
+                        SizedBox(
+                          height: 148,
+                          child: BarChart(
+                            BarChartData(
+                              barGroups: bars,
+                              maxY: max(5, maxTotal * 1.3),
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                getDrawingHorizontalLine: (_) => FlLine(
+                                  color: colors.outlineVariant,
+                                  strokeWidth: 0.8,
+                                ),
+                              ),
+                              borderData: FlBorderData(show: false),
+                              titlesData: FlTitlesData(
+                                show: true,
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 28,
+                                    getTitlesWidget: (value, meta) =>
+                                        SideTitleWidget(
+                                      axisSide: meta.axisSide,
+                                      child: Text(
+                                        _barLabel(6 - value.toInt()),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 11,
+                                          fontWeight: value.toInt() == 6
+                                              ? FontWeight.w700
+                                              : FontWeight.w400,
+                                          color: value.toInt() == 6
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
                                   ),
+                                ),
+                                leftTitles: const AxisTitles(
+                                  sideTitles:
+                                      SideTitles(showTitles: false),
+                                ),
+                                topTitles: const AxisTitles(
+                                  sideTitles:
+                                      SideTitles(showTitles: false),
+                                ),
+                                rightTitles: const AxisTitles(
+                                  sideTitles:
+                                      SideTitles(showTitles: false),
+                                ),
+                              ),
+                              barTouchData: BarTouchData(
+                                touchTooltipData: BarTouchTooltipData(
+                                  getTooltipColor: (_) =>
+                                      colors.inverseSurface,
+                                  getTooltipItem: (group, gi, rod, ri) {
+                                    final n = rod.toY.round();
+                                    return BarTooltipItem(
+                                      '$n ${n == 1 ? 'access' : 'accesses'}',
+                                      GoogleFonts.inter(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.onInverseSurface,
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             ),
-                          ),
-                          leftTitles: const AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
-                          ),
-                          topTitles: const AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
-                          ),
-                          rightTitles: const AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
+                            duration: const Duration(milliseconds: 400),
+                            curve: Curves.easeOut,
                           ),
                         ),
-                        barTouchData: BarTouchData(
-                          touchTooltipData: BarTouchTooltipData(
-                            getTooltipColor: (_) => colors.inverseSurface,
-                            getTooltipItem: (group, gi, rod, ri) {
-                              final n = rod.toY.round();
-                              return BarTooltipItem(
-                                '$n ${n == 1 ? 'access' : 'accesses'}',
-                                GoogleFonts.inter(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.onInverseSurface,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      duration: const Duration(milliseconds: 400),
-                      curve: Curves.easeOut,
+                        const SizedBox(height: 8),
+                        _ChartLegend(subtleColor: colors.onSurfaceVariant),
+                      ],
                     ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChartLegend extends StatelessWidget {
+  final Color subtleColor;
+  const _ChartLegend({required this.subtleColor});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _dot('BLE',      _bleBlue,       subtleColor),
+        const SizedBox(width: 14),
+        _dot('Guest',    _guestAmber,    subtleColor),
+        const SizedBox(width: 14),
+        _dot('Manual',   _manualPink,    subtleColor),
+        const SizedBox(width: 14),
+        _dot('Override', _overridePurple, subtleColor),
+      ],
+    );
+  }
+
+  Widget _dot(String label, Color color, Color textColor) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: GoogleFonts.inter(fontSize: 11, color: textColor),
         ),
       ],
     );
