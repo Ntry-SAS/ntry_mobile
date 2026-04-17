@@ -10,7 +10,6 @@ import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/Database/location_helper.dart';
 import 'package:ntry_mobile/Database/lock_helper.dart';
 import 'package:ntry_mobile/Database/user_helper.dart';
-import 'package:ntry_mobile/theme/app_colors.dart';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
@@ -56,9 +55,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _locksStream,
         builder: (context, locksSnap) {
-          final lockDocs = locksSnap.data?.docs ??
-              <QueryDocumentSnapshot<Map<String, dynamic>>>[];
-          final lockIds = lockDocs.map((d) => d.id).toList();
+          final lockIds = (locksSnap.data?.docs ?? [])
+              .map((d) => d.id)
+              .toList();
 
           return SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -108,10 +107,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     );
                   },
                 ),
-                if (lockDocs.isNotEmpty) ...[
-                  _LockStatusSection(lockDocs: lockDocs),
-                  const SizedBox(height: 16),
-                ],
                 if (lockIds.isNotEmpty) ...[
                   _AnalyticsSection(
                     key: ValueKey(lockIds.join(',')),
@@ -367,87 +362,6 @@ class _PendingAlertCard extends StatelessWidget {
   }
 }
 
-// ── Lock Status ────────────────────────────────────────────────────────────────
-
-class _LockStatusSection extends StatelessWidget {
-  final List<QueryDocumentSnapshot<Map<String, dynamic>>> lockDocs;
-  const _LockStatusSection({required this.lockDocs});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Lock Status',
-          style: GoogleFonts.inter(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: lockDocs.length,
-            separatorBuilder: (_, sep) => const SizedBox(width: 8),
-            itemBuilder: (ctx, i) {
-              final data = lockDocs[i].data();
-              final status = data['status'] as String? ?? 'locked';
-              final isLockdown = data['isLockedDown'] as bool? ?? false;
-              final name = data['name'] as String? ?? lockDocs[i].id;
-              final room = data['room'] as String?;
-
-              final color = isLockdown
-                  ? colors.error
-                  : status == 'unlocked'
-                      ? AppColors.accent
-                      : colors.onSurfaceVariant;
-              final displayName = room != null ? '$name · $room' : name;
-
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: color.withAlpha(20),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: color.withAlpha(80)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: color,
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                    Text(
-                      displayName,
-                      style: GoogleFonts.inter(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: color,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 // ── Analytics Section ──────────────────────────────────────────────────────────
 
 class _AnalyticsSection extends StatefulWidget {
@@ -464,7 +378,7 @@ class _AnalyticsSectionState extends State<_AnalyticsSection> {
   @override
   void initState() {
     super.initState();
-    _future = AccessLogHelper().getRecentByLockIds(widget.lockIds, days: 7);
+    _future = AccessLogHelper().getRecentByLockIds(widget.lockIds);
   }
 
   @override
@@ -473,7 +387,7 @@ class _AnalyticsSectionState extends State<_AnalyticsSection> {
     if (old.lockIds.join(',') != widget.lockIds.join(',')) {
       setState(() {
         _future =
-            AccessLogHelper().getRecentByLockIds(widget.lockIds, days: 7);
+            AccessLogHelper().getRecentByLockIds(widget.lockIds);
       });
     }
   }
