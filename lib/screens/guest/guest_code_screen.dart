@@ -89,18 +89,22 @@ class _GuestCodeScreenState extends State<GuestCodeScreen> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Single hidden TextField — one focus node so keyboard never bounces
-              // between boxes as digits are entered.
-              SizedBox(
-                width: 0,
-                height: 0,
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _focusNode,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: const InputDecoration.collapsed(hintText: ''),
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              // between boxes as digits are entered. Opacity(0) hides the cursor
+              // that would otherwise bleed through the zero-size bounds.
+              Opacity(
+                opacity: 0,
+                child: SizedBox(
+                  width: 0,
+                  height: 0,
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: _focusNode,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration.collapsed(hintText: ''),
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  ),
                 ),
               ),
               const SizedBox(height: 48),
