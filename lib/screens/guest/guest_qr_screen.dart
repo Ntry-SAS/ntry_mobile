@@ -228,11 +228,11 @@ class _GuestQRScreenState extends State<GuestQRScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildInstructionItem('1', 'Approach the door camera', colors),
+                      _buildInstructionItem('1', 'Approach the Ntry device', colors),
                       const SizedBox(height: 8),
-                      _buildInstructionItem('2', 'Hold phone screen toward scanner', colors),
+                      _buildInstructionItem('2', 'Press the camera button on the device', colors),
                       const SizedBox(height: 8),
-                      _buildInstructionItem('3', 'Wait for unlock confirmation', colors),
+                      _buildInstructionItem('3', 'Hold your screen up to the scanner', colors),
                     ],
                   ),
                 ),
