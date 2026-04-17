@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -232,17 +233,21 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 
       final text = 'Guest pass for $guestName\nExpires: $expiryText';
 
-      await Share.shareXFiles(
-        [
-          XFile.fromData(
-            pngBytes,
-            mimeType: 'image/png',
-            name: 'guest-pass-$passId.png',
-          ),
-        ],
-        text: text,
-        subject: 'Ntry Guest Pass',
+      // iOS requires a real file path — XFile.fromData is in-memory only
+      // and the system share sheet extension will silently drop the attachment.
+      final tmpFile = File(
+        '${Directory.systemTemp.path}/guest-pass-$passId.png',
       );
+      await tmpFile.writeAsBytes(pngBytes);
+      try {
+        await Share.shareXFiles(
+          [XFile(tmpFile.path, mimeType: 'image/png')],
+          text: text,
+          subject: 'Ntry Guest Pass',
+        );
+      } finally {
+        tmpFile.delete().ignore();
+      }
     } catch (_) {
       if (mounted) {
         messenger.showSnackBar(
