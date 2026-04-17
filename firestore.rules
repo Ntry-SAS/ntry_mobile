@@ -182,7 +182,17 @@ service cloud.firestore {
     // ── devices/{deviceId} ───────────────────────────────────────────────────
     match /devices/{deviceId} {
       allow read: if isSignedIn();
-      allow write: if isDevice();
+
+      // M5Stack can write any device doc; residents can only create/update their own.
+      allow create: if isDevice() || (
+        isResident() && request.resource.data.ownedBy == request.auth.uid
+      );
+      allow update: if isDevice() || (
+        isResident()
+        && resource.data.ownedBy == request.auth.uid
+        && request.resource.data.ownedBy == request.auth.uid
+      );
+      allow delete: if isDevice();
     }
 
   }
