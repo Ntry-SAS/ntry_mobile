@@ -10,6 +10,8 @@ import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/Database/location_helper.dart';
 import 'package:ntry_mobile/Database/lock_helper.dart';
 import 'package:ntry_mobile/Database/user_helper.dart';
+import 'package:ntry_mobile/screens/admin/admin_shell.dart';
+import 'package:ntry_mobile/utils/tablet_utils.dart';
 
 // ── Screen ─────────────────────────────────────────────────────────────────────
 
@@ -25,6 +27,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _pendingStream;
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _locksStream;
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _locationsStream;
+  int _analyticsKey = 0;
 
   @override
   void initState() {
@@ -38,86 +41,87 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     _locationsStream = LocationHelper().streamByOrg(org);
   }
 
-  void _navigate(BuildContext context, String route) {
-    Navigator.of(context).pop();
-    context.push(route);
+  Future<void> _refresh() async {
+    setState(() => _analyticsKey++);
+    // Brief delay so the indicator is visible before it dismisses.
+    await Future.delayed(const Duration(milliseconds: 600));
   }
 
   @override
   Widget build(BuildContext context) {
     final firstName = authServiceInstance.firstName ?? '';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(firstName.isEmpty ? 'Dashboard' : 'Hello, $firstName'),
-      ),
-      endDrawer: _AdminDrawer(onNavigate: (r) => _navigate(context, r)),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    return AdminShell(
+      title: Text(firstName.isEmpty ? 'Dashboard' : 'Hello, $firstName'),
+      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _locksStream,
         builder: (context, locksSnap) {
-          final lockIds = (locksSnap.data?.docs ?? [])
-              .map((d) => d.id)
-              .toList();
+          final lockIds =
+              (locksSnap.data?.docs ?? []).map((d) => d.id).toList();
 
-          return SingleChildScrollView(
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 24),
-                Text(
-                  'Admin Dashboard',
-                  style: GoogleFonts.inter(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _todayLabel(),
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _LiveStatsRow(
-                  approvedStream: _approvedStream,
-                  pendingStream: _pendingStream,
-                  locksStream: _locksStream,
-                  locationsStream: _locationsStream,
-                ),
-                const SizedBox(height: 16),
-                StreamBuilder<QuerySnapshot>(
-                  stream: _pendingStream,
-                  builder: (ctx, snap) {
-                    final count = snap.data?.docs.length ?? 0;
-                    if (count == 0) return const SizedBox.shrink();
-                    return Column(
-                      children: [
-                        _PendingAlertCard(
-                          count: count,
-                          onTap: () =>
-                              context.push('/admin-home/manage-users'),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                    );
-                  },
-                ),
-                if (lockIds.isNotEmpty) ...[
-                  _AnalyticsSection(
-                    key: ValueKey(lockIds.join(',')),
-                    lockIds: lockIds,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                _NavCardsGrid(pendingStream: _pendingStream),
-                const SizedBox(height: 32),
-              ],
+                    Text(
+                      'Admin Dashboard',
+                      style: GoogleFonts.inter(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _todayLabel(),
+                      style: GoogleFonts.inter(
+                        fontSize: 13,
+                        color:
+                            Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    _LiveStatsRow(
+                      approvedStream: _approvedStream,
+                      pendingStream: _pendingStream,
+                      locksStream: _locksStream,
+                      locationsStream: _locationsStream,
+                    ),
+                    const SizedBox(height: 16),
+                    StreamBuilder<QuerySnapshot>(
+                      stream: _pendingStream,
+                      builder: (ctx, snap) {
+                        final count = snap.data?.docs.length ?? 0;
+                        if (count == 0) return const SizedBox.shrink();
+                        return Column(
+                          children: [
+                            _PendingAlertCard(
+                              count: count,
+                              onTap: () =>
+                                  context.push('/admin-home/manage-users'),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                        );
+                      },
+                    ),
+                    if (lockIds.isNotEmpty) ...[
+                      _AnalyticsSection(
+                        key: ValueKey('$_analyticsKey-${lockIds.join(',')}'),
+                        lockIds: lockIds,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    _NavCardsGrid(pendingStream: _pendingStream),
+                    const SizedBox(height: 32),
+                  ],
             ),
+            ),  // RefreshIndicator
           );
         },
       ),
@@ -136,64 +140,6 @@ String _todayLabel() {
     'Thursday', 'Friday', 'Saturday',
   ];
   return '${days[now.weekday % 7]}, ${months[now.month - 1]} ${now.day}';
-}
-
-// ── Drawer ─────────────────────────────────────────────────────────────────────
-
-class _AdminDrawer extends StatelessWidget {
-  final void Function(String route) onNavigate;
-  const _AdminDrawer({required this.onNavigate});
-
-  @override
-  Widget build(BuildContext context) {
-    return Drawer(
-      child: SafeArea(
-        child: Column(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.group_outlined),
-              title: const Text('Manage Users'),
-              onTap: () => onNavigate('/admin-home/manage-users'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.account_circle_outlined),
-              title: const Text('Profile'),
-              onTap: () => onNavigate('/profile'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.lock_outline),
-              title: const Text('Lock Management'),
-              onTap: () => onNavigate('/admin-home/lock-management'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: const Text('Location Management'),
-              onTap: () => onNavigate('/admin-home/location-management'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.history_outlined),
-              title: const Text('Access Log'),
-              onTap: () => onNavigate('/admin-home/access-log'),
-            ),
-            const Spacer(),
-            ListTile(
-              leading: Icon(
-                Icons.logout,
-                color: Theme.of(context).colorScheme.primaryContainer,
-              ),
-              title: Text(
-                'Logout',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primaryContainer,
-                ),
-              ),
-              onTap: () => authServiceInstance.signOut(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 // ── Live Stats Row ─────────────────────────────────────────────────────────────
@@ -398,15 +344,37 @@ class _AnalyticsSectionState extends State<_AnalyticsSection> {
       future: _future,
       builder: (context, snap) {
         final logs = snap.data;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _ActivityChart(logs: logs),
-            if (logs != null && logs.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _RecentActivitySection(logs: logs),
-            ],
-          ],
+        final hasActivity = logs != null && logs.isNotEmpty;
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isTablet = constraints.maxWidth >= kTabletBreakpoint;
+
+            if (isTablet && hasActivity) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: _ActivityChart(logs: logs)),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    flex: 2,
+                    child: _RecentActivitySection(logs: logs),
+                  ),
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ActivityChart(logs: logs),
+                if (hasActivity) ...[
+                  const SizedBox(height: 16),
+                  _RecentActivitySection(logs: logs),
+                ],
+              ],
+            );
+          },
         );
       },
     );
@@ -564,11 +532,15 @@ class _ActivityChart extends StatelessWidget {
                         ),
                       ),
                     )
-                  : Column(
-                      children: [
-                        SizedBox(
-                          height: 148,
-                          child: BarChart(
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final chartHeight =
+                            constraints.maxWidth > 400 ? 200.0 : 148.0;
+                        return Column(
+                        children: [
+                          SizedBox(
+                            height: chartHeight,
+                            child: BarChart(
                             BarChartData(
                               barGroups: bars,
                               maxY: max(5, maxTotal * 1.3),
@@ -640,9 +612,11 @@ class _ActivityChart extends StatelessWidget {
                             curve: Curves.easeOut,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        _ChartLegend(subtleColor: colors.onSurfaceVariant),
-                      ],
+                          const SizedBox(height: 8),
+                          _ChartLegend(subtleColor: colors.onSurfaceVariant),
+                        ],
+                        );
+                      },
                     ),
         ),
       ],
@@ -706,7 +680,8 @@ class _RecentActivitySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final recent = logs.take(4).toList();
+    final isTablet = MediaQuery.of(context).size.shortestSide >= kTabletBreakpoint;
+    final recent = logs.take(isTablet ? 6 : 4).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -844,7 +819,11 @@ class _NavCardsGrid extends StatelessWidget {
         final pendingCount = snap.data?.docs.length ?? 0;
         return LayoutBuilder(
           builder: (context, constraints) {
-            final cardWidth = (constraints.maxWidth - 16) / 2;
+            final crossCount =
+                constraints.maxWidth >= kTabletBreakpoint ? 4 : 2;
+            final totalSpacing = 16.0 * (crossCount - 1);
+            final cardWidth =
+                (constraints.maxWidth - totalSpacing) / crossCount;
             const cardHeight = 96.0;
             return Wrap(
               spacing: 16,
