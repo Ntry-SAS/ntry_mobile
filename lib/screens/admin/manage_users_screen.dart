@@ -84,16 +84,16 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
                 TabBar(
                   controller: _tabController,
                   tabs: const [
-                    Tab(text: 'Pending'),
                     Tab(text: 'All Users'),
+                    Tab(text: 'Pending'),
                   ],
                 ),
                 Expanded(
                   child: TabBarView(
                     controller: _tabController,
                     children: [
-                      _PendingTab(adminOrg: adminOrg, query: _query),
                       _AllUsersTab(adminOrg: adminOrg, query: _query),
+                      _PendingTab(adminOrg: adminOrg, query: _query),
                     ],
                   ),
                 ),
