@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
+import 'package:ntry_mobile/screens/admin/admin_shell.dart';
+import 'package:ntry_mobile/utils/tablet_utils.dart';
 import 'package:ntry_mobile/widgets/access_log_view.dart';
 
 class AccessLogScreen extends StatefulWidget {
-  /// Pass a [lockId] to skip the lock picker and show logs for a specific lock.
+  /// Pass a [lockId] to pre-select a specific lock.
   final String? lockId;
 
   const AccessLogScreen({super.key, this.lockId});
@@ -17,7 +19,13 @@ class AccessLogScreen extends StatefulWidget {
 
 class _AccessLogScreenState extends State<AccessLogScreen> {
   late final LockHelper _lockHelper;
+
+  // Used by phone layout (one-shot future).
   late final Future<QuerySnapshot<Map<String, dynamic>>> _locksFuture;
+
+  // Used by tablet layout (live stream of all org locks).
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _locksStream;
+
   String? _selectedLockId;
   String? _selectedLockName;
 
@@ -26,24 +34,169 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
     super.initState();
     _lockHelper = LockHelper();
     _selectedLockId = widget.lockId;
+
+    final org = authServiceInstance.organization ?? '';
+    _locksStream = _lockHelper.streamByOrg(org);
     _locksFuture = widget.lockId != null
         ? _lockHelper.getByIds([widget.lockId!])
-        : _lockHelper.getByOrg(authServiceInstance.organization ?? '');
+        : _lockHelper.getByOrg(org);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tablet = isTabletDevice(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Access Log')),
-      body: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    if (tablet) {
+      return _buildTabletLayout(colors);
+    }
+    return _buildPhoneLayout(colors);
+  }
+
+  // ── Tablet layout: persistent lock list on left ──────────────────────────────
+
+  Widget _buildTabletLayout(ColorScheme colors) {
+    return AdminShell(
+      title: const Text('Access Log'),
+      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _locksStream,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('Error loading locks: ${snapshot.error}'),
+            );
+          }
+
+          final locks = snapshot.data?.docs ?? [];
+
+          if (locks.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.lock_outline, size: 64, color: colors.outline),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No locks found',
+                    style: GoogleFonts.inter(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          // Auto-select first lock if nothing chosen yet.
+          if (_selectedLockId == null) {
+            _selectedLockId = locks.first.id;
+            _selectedLockName =
+                locks.first.data()['name'] as String? ?? locks.first.id;
+          }
+
+          return Row(
+            children: [
+              // Lock list rail
+              SizedBox(
+                width: 280,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      child: Text(
+                        'Locks',
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurfaceVariant,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: locks.length,
+                        itemBuilder: (_, i) {
+                          final doc = locks[i];
+                          final name =
+                              doc.data()['name'] as String? ?? doc.id;
+                          final room = doc.data()['room'] as String?;
+                          final isSelected = doc.id == _selectedLockId;
+
+                          return ListTile(
+                            dense: true,
+                            selected: isSelected,
+                            selectedTileColor:
+                                colors.primaryContainer.withAlpha(80),
+                            leading: Icon(
+                              Icons.lock_outline,
+                              size: 18,
+                              color: isSelected
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                            title: Text(
+                              name,
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
+                                fontWeight: isSelected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: isSelected
+                                    ? colors.onSurface
+                                    : colors.onSurfaceVariant,
+                              ),
+                            ),
+                            subtitle: room != null
+                                ? Text(
+                                    'Room $room',
+                                    style:
+                                        GoogleFonts.inter(fontSize: 12),
+                                  )
+                                : null,
+                            onTap: () => setState(() {
+                              _selectedLockId = doc.id;
+                              _selectedLockName = name;
+                            }),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              VerticalDivider(
+                  width: 1, thickness: 1, color: colors.outline),
+              // Log view
+              Expanded(
+                child: _selectedLockId != null
+                    ? AccessLogView(lockId: _selectedLockId!)
+                    : const Center(
+                        child: Text('Select a lock to view logs')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  // ── Phone layout: existing bottom-sheet picker ───────────────────────────────
+
+  Widget _buildPhoneLayout(ColorScheme colors) {
+    return AdminShell(
+      title: const Text('Access Log'),
+      child: FutureBuilder<QuerySnapshot<Map<String, dynamic>>>(
         future: _locksFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
-
           if (snapshot.hasError) {
             return Center(
               child: Text('Error loading locks: ${snapshot.error}'),
@@ -70,7 +223,6 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
             );
           }
 
-          // Auto-select first lock if nothing is chosen yet.
           if (_selectedLockId == null && locks.isNotEmpty) {
             _selectedLockId = locks.first.id;
             _selectedLockName =
@@ -79,8 +231,6 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
 
           return Column(
             children: [
-              // Lock picker — only shown when the screen wasn't opened for a
-              // specific lock (e.g., from LockManagement → history icon).
               if (widget.lockId == null) ...[
                 _LockPicker(
                   locks: locks,
@@ -96,7 +246,8 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
               Expanded(
                 child: _selectedLockId != null
                     ? AccessLogView(lockId: _selectedLockId!)
-                    : const Center(child: Text('Select a lock to view logs')),
+                    : const Center(
+                        child: Text('Select a lock to view logs')),
               ),
             ],
           );
@@ -106,7 +257,7 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
   }
 }
 
-// ── Lock Picker ───────────────────────────────────────────────────────────────
+// ── Lock Picker (phone only) ───────────────────────────────────────────────────
 
 class _LockPicker extends StatelessWidget {
   final List<QueryDocumentSnapshot<Map<String, dynamic>>> locks;
@@ -144,7 +295,6 @@ class _LockPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-
     return InkWell(
       onTap: () => _showSheet(context),
       child: Padding(
@@ -320,7 +470,8 @@ class _LockPickerSheetState extends State<_LockPickerSheet> {
                                   : FontWeight.w400,
                             ),
                           ),
-                          subtitle: room != null ? Text('Room $room') : null,
+                          subtitle:
+                              room != null ? Text('Room $room') : null,
                           trailing: isSelected
                               ? Icon(Icons.check, color: colors.primary)
                               : null,
