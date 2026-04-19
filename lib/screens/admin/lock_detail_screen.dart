@@ -361,7 +361,7 @@ class _LockDetailBodyState extends State<LockDetailBody> {
                   }
                   return SliverList.separated(
                     itemCount: users.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) => LockAccessUserTile(
                       user: users[index],
                       onRemove: () {},
@@ -495,8 +495,7 @@ class _AdminControlsState extends State<_AdminControls> {
 
     setState(() => _forceUnlocking = true);
     try {
-      final adminName = authServiceInstance.currentUser?.displayName ?? adminUid;
-      await LockHelper().forceUnlock(widget.lockId, adminUid, adminName);
+      await LockHelper().forceUnlock(widget.lockId, adminUid);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Force unlock command sent.')),
