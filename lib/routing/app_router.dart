@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ntry_mobile/utils/tablet_utils.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/screens/admin/access_log_screen.dart';
 import 'package:ntry_mobile/screens/admin/admin_home_screen.dart';
@@ -128,25 +129,59 @@ GoRouter buildRouter(AuthService authService) {
       // ── Admin ────────────────────────────────────────────────────────
       GoRoute(
         path: '/admin-home',
-        builder: (context, state) => const AdminHomeScreen(),
+        pageBuilder: (context, state) =>
+            _adminPage(state, const AdminHomeScreen()),
         routes: [
           GoRoute(
             path: 'manage-users',
-            builder: (context, state) => const ManageUsersScreen(),
+            pageBuilder: (context, state) =>
+                _adminPage(state, const ManageUsersScreen()),
           ),
           GoRoute(
             path: 'access-log',
-            builder: (context, state) =>
-                AccessLogScreen(lockId: state.uri.queryParameters['lockId']),
+            pageBuilder: (context, state) => _adminPage(
+              state,
+              AccessLogScreen(lockId: state.uri.queryParameters['lockId']),
+            ),
           ),
           GoRoute(
             path: 'lock-management',
-            builder: (context, state) => const LockManagementScreen(),
+            pageBuilder: (context, state) =>
+                _adminPage(state, const LockManagementScreen()),
           ),
-          GoRoute(path: 'location-management',
-          builder: (context, state) => const LocationManagementScreen(),)
+          GoRoute(
+            path: 'location-management',
+            pageBuilder: (context, state) =>
+                _adminPage(state, const LocationManagementScreen()),
+          ),
         ],
       ),
     ],
+  );
+}
+
+// On tablet: instant fade so the persistent sidebar doesn't appear to slide.
+// On phone: default Material slide.
+CustomTransitionPage<void> _adminPage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 180),
+    reverseTransitionDuration: const Duration(milliseconds: 120),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (isTabletDevice(context)) {
+        return FadeTransition(
+          opacity: CurveTween(curve: Curves.easeIn).animate(animation),
+          child: child,
+        );
+      }
+      return SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurveTween(curve: Curves.easeOut).animate(animation)),
+        child: child,
+      );
+    },
   );
 }
