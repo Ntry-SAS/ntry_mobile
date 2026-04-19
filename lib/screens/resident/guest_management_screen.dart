@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -10,8 +11,6 @@ import 'package:ntry_mobile/database/guest_helper.dart';
 import 'package:ntry_mobile/screens/resident/create_guest_pass_screen.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 import 'package:intl/intl.dart';
-import 'package:ntry_mobile/auth/biometrics.dart';
-import 'package:ntry_mobile/auth/settings_service.dart';
 
 class GuestManagementScreen extends StatefulWidget {
   final String lockId;
@@ -53,26 +52,7 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
     return DateFormat('MMM d, h:mm a').format(expiry.toLocal());
   }
 
-  Future<void> _handleCreateGuestPass() async {
-    final bool gateEnabled = await SettingsService.isBiometricGateEnabled();
-
-    if (!mounted) return;
-
-    if (!gateEnabled) {
-      await _navigateToCreateGuestPass();
-      return;
-    }
-
-    final bool authenticated = await Biometrics.authenticate(
-      reason: 'Authenticate to create a guest pass',
-    );
-
-    if (!mounted) return;
-
-    if (authenticated) {
-      await _navigateToCreateGuestPass();
-    }
-  }
+  Future<void> _handleCreateGuestPass() => _navigateToCreateGuestPass();
 
   Future<void> _navigateToCreateGuestPass() async {
     await Navigator.push(
@@ -253,17 +233,21 @@ class _GuestManagementScreenState extends State<GuestManagementScreen> {
 
       final text = 'Guest pass for $guestName\nExpires: $expiryText';
 
-      await Share.shareXFiles(
-        [
-          XFile.fromData(
-            pngBytes,
-            mimeType: 'image/png',
-            name: 'guest-pass-$passId.png',
-          ),
-        ],
-        text: text,
-        subject: 'Ntry Guest Pass',
+      // iOS requires a real file path — XFile.fromData is in-memory only
+      // and the system share sheet extension will silently drop the attachment.
+      final tmpFile = File(
+        '${Directory.systemTemp.path}/guest-pass-$passId.png',
       );
+      await tmpFile.writeAsBytes(pngBytes);
+      try {
+        await Share.shareXFiles(
+          [XFile(tmpFile.path, mimeType: 'image/png')],
+          text: text,
+          subject: 'Ntry Guest Pass',
+        );
+      } finally {
+        tmpFile.delete().ignore();
+      }
     } catch (_) {
       if (mounted) {
         messenger.showSnackBar(

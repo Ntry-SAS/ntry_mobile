@@ -44,7 +44,7 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Device Settings',
+          'Door Info',
           style: GoogleFonts.inter(fontWeight: FontWeight.w600),
         ),
         backgroundColor: Colors.transparent,
@@ -99,13 +99,10 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
 
   Widget _buildDevice(ColorScheme colors) {
   final device = _device!;
-  final lastUnlocked = device.lastUnlocked;
-  final lastUnlockedText = lastUnlocked == null ? 'Never' : _formatLastSeen(lastUnlocked);
 
   return ListView(
     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
     children: [
-      // Status badge
       Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -137,10 +134,9 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
         title: 'Device Info',
         colors: colors,
         children: [
-          _InfoRow(label: 'Name',      value: device.deviceName ?? '—', colors: colors),
-          _InfoRow(label: 'Device ID', value: device.deviceId ?? '—',   colors: colors, monospace: true),
-          _InfoRow(label: 'Room',      value: device.room ?? '—',       colors: colors),
-          _InfoRow(label: 'Location',  value: device.location ?? '—',   colors: colors),
+          _InfoRow(label: 'Name',     value: device.deviceName ?? '—', colors: colors),
+          _InfoRow(label: 'Room',     value: device.room ?? '—',       colors: colors),
+          _InfoRow(label: 'Location', value: device.location ?? '—',   colors: colors),
         ],
       ),
       const SizedBox(height: 16),
@@ -149,22 +145,13 @@ class _DeviceSettingsScreenState extends State<DeviceSettingsScreen> {
         title: 'Status',
         colors: colors,
         children: [
-          _InfoRow(label: 'Lock status',   value: device.status ?? '—',     colors: colors),
-          _InfoRow(label: 'Last unlocked', value: lastUnlockedText,          colors: colors),
-          _InfoRow(label: 'Lock ID',       value: device.lockId,             colors: colors, monospace: true),
+          _InfoRow(label: 'Lock status', value: device.status ?? '—', colors: colors),
         ],
       ),
     ],
   );
 }
 
-  String _formatLastSeen(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
-  }
 }
 
 //Section card widget for grouping related device info with a title and styled container

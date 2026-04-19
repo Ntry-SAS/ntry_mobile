@@ -101,8 +101,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if (authServiceInstance.isLoggedIn) {
       final gateEnabled = await SettingsService.isBiometricGateEnabled();
       if (gateEnabled) {
+        bleServiceInstance.notifyAppLocked();
         if (mounted) setState(() => _biometricLocked = true);
+      } else {
+        bleServiceInstance.notifyAppUnlocked();
       }
+    } else {
+      // Not logged in — unlock the gate so BLE can start once the user logs in.
+      bleServiceInstance.notifyAppUnlocked();
     }
 
     if (!mounted) return;
@@ -119,11 +125,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _biometricPromptInProgress = false;
     if (!gateEnabled || !mounted) return;
 
+    bleServiceInstance.notifyAppLocked();
     setState(() => _biometricLocked = true);
     // AppLockScreen auto-triggers biometrics on mount.
   }
 
   void _onUnlocked() {
+    bleServiceInstance.notifyAppUnlocked();
     if (mounted) setState(() => _biometricLocked = false);
   }
 

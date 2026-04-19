@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
-import 'package:ntry_mobile/auth/biometrics.dart';
-import 'package:ntry_mobile/auth/settings_service.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/providers/lock_provider.dart';
 import 'package:ntry_mobile/providers/user_provider.dart';
@@ -41,22 +39,7 @@ class _ResidentHomeScreenState extends State<ResidentHomeScreen> {
     _unlockTimer = null;
   }
 
-  Future<void> _handleUnlock(String lockId) async {
-    final bool gateEnabled = await SettingsService.isBiometricGateEnabled();
-
-    if (!gateEnabled) {
-      await _unlockDoor(lockId);
-      return;
-    }
-
-    final bool authenticated = await Biometrics.authenticate(
-      reason: 'Authenticate to unlock the door',
-    );
-
-    if (authenticated) {
-      await _unlockDoor(lockId);
-    }
-  }
+  Future<void> _handleUnlock(String lockId) => _unlockDoor(lockId);
 
   Future<void> _unlockDoor(String lockId) async {
     final userId = authServiceInstance.currentUser?.uid;
@@ -425,8 +408,8 @@ class _Drawer extends StatelessWidget {
               onTap: () => onNavigate('/home/activity'),
             ),
             ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('Device Settings'),
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Door Info'),
               onTap: () => onNavigate('/home/settings'),
             ),
             ListTile(
