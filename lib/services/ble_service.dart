@@ -87,6 +87,7 @@ class BleService extends ChangeNotifier {
 
   Future<void> initialize(String userId) async {
     try {
+      if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) return;
       final supported = await _peripheral.isSupported;
       if (!supported) return;
 
