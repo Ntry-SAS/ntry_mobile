@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
 import 'package:ntry_mobile/database/user_helper.dart';
+import 'package:ntry_mobile/screens/admin/admin_shell.dart';
+import 'package:ntry_mobile/utils/tablet_utils.dart';
 import 'package:ntry_mobile/widgets/search_picker_sheet.dart';
 
 class ManageUsersScreen extends StatefulWidget {
@@ -40,47 +42,51 @@ class _ManageUsersScreenState extends State<ManageUsersScreen>
     final adminOrg = authServiceInstance.organization;
     final colors = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Manage Users'),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'Pending'),
-            Tab(text: 'All Users'),
-          ],
-        ),
-      ),
-      body: adminOrg == null
+    return AdminShell(
+      title: const Text('Manage Users'),
+      child: adminOrg == null
           ? const Center(child: Text('Unable to load organization.'))
           : Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search by name, email, or room…',
-                      hintStyle: GoogleFonts.inter(fontSize: 14),
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      suffixIcon: _query.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => _searchController.clear(),
-                            )
-                          : null,
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: colors.outline),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        vertical: 10,
-                        horizontal: 12,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(maxWidth: kFormMaxWidth * 1.25),
+                      child: TextField(
+                        controller: _searchController,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: 'Search by name, email, or room…',
+                          hintStyle: GoogleFonts.inter(fontSize: 14),
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          suffixIcon: _query.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () => _searchController.clear(),
+                                )
+                              : null,
+                          isDense: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(color: colors.outline),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                            horizontal: 12,
+                          ),
+                        ),
                       ),
                     ),
                   ),
+                ),
+                TabBar(
+                  controller: _tabController,
+                  tabs: const [
+                    Tab(text: 'Pending'),
+                    Tab(text: 'All Users'),
+                  ],
                 ),
                 Expanded(
                   child: TabBarView(
