@@ -149,12 +149,13 @@ class LockHelper {
   }
 
 //Admin force unlock - writes to pending command, bypasses resident validation. Used for emergency override and testing.
-Future<void> forceUnlock(String lockId, String adminUserId) async {
+Future<void> forceUnlock(String lockId, String adminUserId, String adminName) async {
   try {
     // print('Writing to pendingCommands...');
     await _rtdb.ref('locks/$lockId/pendingCommand').set({
       'command': 'unlock',
       'requestedBy': adminUserId,
+      'requesterName': adminName,
       'type': 'admin_override',
       'requestedAt': ServerValue.timestamp,
       'status': 'pending',

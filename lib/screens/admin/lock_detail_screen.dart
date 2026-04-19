@@ -495,7 +495,8 @@ class _AdminControlsState extends State<_AdminControls> {
 
     setState(() => _forceUnlocking = true);
     try {
-      await LockHelper().forceUnlock(widget.lockId, adminUid);
+      final adminName = authServiceInstance.currentUser?.displayName ?? adminUid;
+      await LockHelper().forceUnlock(widget.lockId, adminUid, adminName);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Force unlock command sent.')),
