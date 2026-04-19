@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:ntry_mobile/auth/auth_service.dart';
 import 'package:ntry_mobile/database/location_helper.dart';
 import 'package:ntry_mobile/database/lock_helper.dart';
+import 'package:ntry_mobile/utils/tablet_utils.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 
 class AddLockScreen extends StatefulWidget {
@@ -138,9 +139,12 @@ class _AddLockScreenState extends State<AddLockScreen> {
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
               padding: const EdgeInsets.all(24),
-              child: Form(
-                key: _formKey,
-                child: Column(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: kFormMaxWidth),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // ── Lock Identity ──────────────────────────────────
@@ -215,10 +219,12 @@ class _AddLockScreenState extends State<AddLockScreen> {
                             : const Text('Add Lock'),
                       ),
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
+          ),
     );
   }
 }
