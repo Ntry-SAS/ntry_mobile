@@ -36,6 +36,10 @@ class BleService extends ChangeNotifier {
   bool _isAdvertising = false;
   bool get isAdvertising => _isAdvertising;
 
+  // Guard: advertising only starts after the app is explicitly unlocked
+  // (bio-auth passed or no gate needed). Prevents broadcasting before login.
+  bool _appUnlocked = false;
+
   BleService() {
     authServiceInstance.addListener(_onAuthChanged);
     _adapterSub = FlutterBluePlus.adapterState.listen(_onAdapterStateChanged);
@@ -47,7 +51,7 @@ class BleService extends ChangeNotifier {
       _rotationTimer = null;
       _isAdvertising = false;
       notifyListeners();
-    } else if (state == BluetoothAdapterState.on) {
+    } else if (state == BluetoothAdapterState.on && _appUnlocked) {
       final uid = authServiceInstance.currentUser?.uid;
       if (uid != null && authServiceInstance.isResident) {
         initialize(uid);
@@ -57,11 +61,28 @@ class BleService extends ChangeNotifier {
 
   void _onAuthChanged() {
     final uid = authServiceInstance.currentUser?.uid;
-    if (uid != null && authServiceInstance.isResident) {
+    if (uid != null && authServiceInstance.isResident && _appUnlocked) {
       initialize(uid);
     } else {
       stop();
     }
+  }
+
+  /// Called by the app shell once the user has passed bio-auth (or when no
+  /// gate is needed). Starts BLE advertising if the user is a logged-in resident.
+  void notifyAppUnlocked() {
+    _appUnlocked = true;
+    final uid = authServiceInstance.currentUser?.uid;
+    if (uid != null && authServiceInstance.isResident) {
+      initialize(uid);
+    }
+  }
+
+  /// Called by the app shell when the bio-auth lock screen is shown.
+  /// Stops BLE advertising immediately.
+  void notifyAppLocked() {
+    _appUnlocked = false;
+    stop();
   }
 
   Future<void> initialize(String userId) async {
