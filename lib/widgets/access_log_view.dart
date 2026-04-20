@@ -5,6 +5,8 @@ import 'package:ntry_mobile/database/access_log_helper.dart';
 
 const _bleBlue    = Color(0xFF4A9EFF);
 const _guestAmber = Color(0xFFFFAB40);
+const _manualPink = Color.fromARGB(255, 224, 96, 152);
+const _overridePurple = Color.fromARGB(255, 111, 86, 224);
 
 /// Shared access-log list widget. Pass a [lockId] to stream and display logs
 /// for that lock. Used by both the admin AccessLogScreen (with a lock picker
@@ -13,6 +15,29 @@ class AccessLogView extends StatelessWidget {
   final String lockId;
 
   const AccessLogView({super.key, required this.lockId});
+
+  // ── Day grouping helpers ────────────────────────────────────────────────
+
+  String _dayKey(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.year}-${local.month}-${local.day}';
+  }
+
+  String _dayLabel(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final local = dt.toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    if (day == today) return 'Today';
+    if (day == yesterday) return 'Yesterday';
+    const months = [
+      '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final suffix = now.year != local.year ? ', ${local.year}' : '';
+    return '${months[local.month]} ${local.day}$suffix';
+  }
 
   // ── Formatting helpers ──────────────────────────────────────────────────
 
@@ -39,13 +64,16 @@ class AccessLogView extends StatelessWidget {
 
   bool _isBle(String method) => method == 'ble' || method == 'BLE';
   bool _isGuest(String method) => method == 'guest';
+  bool _isManual(String method) => method == 'manual';
+  bool _isOverride(String method) => method == 'admin_override';
 
   Color _methodColor(String method, String status, ColorScheme colors) {
     if (status == 'failed' || status == 'denied') return colors.error;
     if (_isBle(method)) return _bleBlue;
     if (_isGuest(method)) return _guestAmber;
+    if (_isManual(method)) return _manualPink;
+    if (_isOverride(method)) return _overridePurple;
     return switch (method) {
-      'manual' => colors.primary,
       'QR' => colors.tertiary,
       'admin_override' => colors.secondary,
       _ => colors.onSurfaceVariant,
@@ -119,12 +147,54 @@ class AccessLogView extends StatelessWidget {
           );
         }
 
+        // Build a flat list interleaved with day-header items.
+        final items = <_ListItem>[];
+        String? lastDay;
+        for (final doc in docs) {
+          final log = AccessLog.fromFirestore(doc);
+          final dayKey = _dayKey(log.timestamp);
+          if (dayKey != lastDay) {
+            items.add(_DayHeader(label: _dayLabel(log.timestamp)));
+            lastDay = dayKey;
+          }
+          items.add(_LogEntry(log: log));
+        }
+
         return ListView.builder(
-          itemCount: docs.length,
-          itemBuilder: (context, index) =>
-              _buildLogTile(AccessLog.fromFirestore(docs[index]), colors),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final item = items[index];
+            if (item is _DayHeader) return _buildDayHeader(item.label, colors);
+            return _buildLogTile((item as _LogEntry).log, colors);
+          },
         );
       },
+    );
+  }
+
+  Widget _buildDayHeader(String label, ColorScheme colors) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 4),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurfaceVariant,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Divider(
+              height: 1,
+              color: colors.outlineVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -135,19 +205,21 @@ class AccessLogView extends StatelessWidget {
     final formattedTime = _formatDateTime(log.timestamp);
 
     final statusLabel = switch (log.status) {
-      'executed' => 'Granted',
+      'executed' || 'granted' => 'Granted',
       'failed' || 'denied' => 'Denied',
       'pending' => 'Pending',
       _ => log.status,
     };
-    final statusColor = switch (log.status) {
+    final statusColor = switch (log.status.trim().toLowerCase()) {
       'executed' => colors.primary,
       'failed' || 'denied' => colors.error,
-      _ => colors.outline,
+      _ => colors.primary,
     };
 
     final isBle = _isBle(log.method);
     final isGuest = _isGuest(log.method);
+    final isManual = log.method.toLowerCase() == 'manual';
+    final isOverride = _isOverride(log.method.toLowerCase());
 
     Color tileColor;
     Color tileBorder;
@@ -157,6 +229,12 @@ class AccessLogView extends StatelessWidget {
     } else if (isGuest) {
       tileColor = _guestAmber.withValues(alpha: 0.06);
       tileBorder = _guestAmber.withValues(alpha: 0.4);
+    } else if (isManual) {
+      tileColor = _manualPink.withValues(alpha: 0.06);
+      tileBorder = _manualPink.withValues(alpha: 0.4);
+    } else if (isOverride) {
+      tileColor = _overridePurple.withValues(alpha: 0.06);
+      tileBorder = _overridePurple.withValues(alpha: 0.4);
     } else {
       tileColor = colors.surfaceContainer;
       tileBorder = colors.outline;
@@ -249,4 +327,18 @@ class AccessLogView extends StatelessWidget {
       ),
     );
   }
+}
+
+// ── List item types ───────────────────────────────────────────────────────────
+
+sealed class _ListItem {}
+
+final class _DayHeader extends _ListItem {
+  final String label;
+  _DayHeader({required this.label});
+}
+
+final class _LogEntry extends _ListItem {
+  final AccessLog log;
+  _LogEntry({required this.log});
 }

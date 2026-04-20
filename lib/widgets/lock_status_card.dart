@@ -1,19 +1,44 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:ntry_mobile/database/access_log_helper.dart';
 import 'package:ntry_mobile/theme/app_colors.dart';
 
-class LockStatusCard extends StatelessWidget {
+class LockStatusCard extends StatefulWidget {
   final Map<String, dynamic> data;
-  const LockStatusCard({super.key, required this.data});
+  final String lockId;
+  const LockStatusCard({
+    super.key,
+    required this.data,
+    required this.lockId,
+  });
+
+  @override
+  State<LockStatusCard> createState() => _LockStatusCardState();
+}
+
+class _LockStatusCardState extends State<LockStatusCard> {
+  late Future<DateTime?> _latestFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _latestFuture = AccessLogHelper().getLatestTimestamp(widget.lockId);
+  }
+
+  @override
+  void didUpdateWidget(LockStatusCard old) {
+    super.didUpdateWidget(old);
+    if (old.lockId != widget.lockId) {
+      _latestFuture = AccessLogHelper().getLatestTimestamp(widget.lockId);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    final status = data['status'] as String? ?? 'locked';
-    final isLockedDown = data['isLockedDown'] as bool? ?? false;
-    final lastUnlocked = data['last_unlocked'] as Timestamp?;
+    final status = widget.data['status'] as String? ?? 'locked';
+    final isLockedDown = widget.data['isLockedDown'] as bool? ?? false;
     final isUnlocked = status == 'unlocked';
 
     final statusColor = isLockedDown
@@ -60,9 +85,15 @@ class LockStatusCard extends StatelessWidget {
               children: [
                 _StatusPill(label: statusLabel, color: statusColor),
                 const SizedBox(height: 8),
-                _LastOpenedRow(
-                  lastUnlocked: lastUnlocked,
-                  subtleColor: colors.onSurfaceVariant,
+                FutureBuilder<DateTime?>(
+                  future: _latestFuture,
+                  builder: (context, snap) {
+                    final dt = snap.data;
+                    return _LastOpenedRow(
+                      lastOpened: dt,
+                      subtleColor: colors.onSurfaceVariant,
+                    );
+                  },
                 ),
                 if (isLockedDown) ...[
                   const SizedBox(height: 6),
@@ -103,10 +134,10 @@ class _StatusPill extends StatelessWidget {
 }
 
 class _LastOpenedRow extends StatelessWidget {
-  final Timestamp? lastUnlocked;
+  final DateTime? lastOpened;
   final Color subtleColor;
   const _LastOpenedRow(
-      {required this.lastUnlocked, required this.subtleColor});
+      {required this.lastOpened, required this.subtleColor});
 
   @override
   Widget build(BuildContext context) {
@@ -115,8 +146,8 @@ class _LastOpenedRow extends StatelessWidget {
         Icon(Icons.history_outlined, size: 13, color: subtleColor),
         const SizedBox(width: 5),
         Text(
-          lastUnlocked != null
-              ? 'Last opened ${_formatRelative(lastUnlocked!.toDate())}'
+          lastOpened != null
+              ? 'Last opened ${_formatRelative(lastOpened!)}'
               : 'Never opened',
           style: GoogleFonts.inter(fontSize: 12, color: subtleColor),
         ),

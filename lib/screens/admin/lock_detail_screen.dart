@@ -7,8 +7,11 @@ import 'package:ntry_mobile/widgets/lock_access_list.dart';
 import 'package:ntry_mobile/widgets/lock_add_user_sheet.dart';
 import 'package:ntry_mobile/widgets/lock_form_widgets.dart';
 import 'package:ntry_mobile/widgets/lock_status_card.dart';
+import 'package:ntry_mobile/auth/auth_service.dart';
+import 'package:ntry_mobile/theme/app_colors.dart';
 
-class LockDetailScreen extends StatefulWidget {
+// Thin wrapper used when navigating via Navigator.push on phone.
+class LockDetailScreen extends StatelessWidget {
   final String lockId;
   final Map<String, dynamic> initialData;
 
@@ -19,10 +22,30 @@ class LockDetailScreen extends StatefulWidget {
   });
 
   @override
-  State<LockDetailScreen> createState() => _LockDetailScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lock Details')),
+      body: LockDetailBody(lockId: lockId, initialData: initialData),
+    );
+  }
 }
 
-class _LockDetailScreenState extends State<LockDetailScreen> {
+// Reusable body — rendered standalone on phone, inline in split-pane on tablet.
+class LockDetailBody extends StatefulWidget {
+  final String lockId;
+  final Map<String, dynamic> initialData;
+
+  const LockDetailBody({
+    super.key,
+    required this.lockId,
+    required this.initialData,
+  });
+
+  @override
+  State<LockDetailBody> createState() => _LockDetailBodyState();
+}
+
+class _LockDetailBodyState extends State<LockDetailBody> {
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _nameController;
@@ -50,7 +73,7 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
   bool _saving = false;
   bool _isDirty = false;
 
-  late final Stream<List<LockAccessUser>> _usersStream;
+  late Stream<List<LockAccessUser>> _usersStream;
 
   @override
   void initState() {
@@ -73,6 +96,31 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
 
     _loadLocations();
     _usersStream = _buildUsersStream();
+  }
+
+  @override
+  void didUpdateWidget(LockDetailBody old) {
+    super.didUpdateWidget(old);
+    if (old.lockId != widget.lockId) {
+      // Re-initialize when the selected lock changes in the split pane.
+      final d = widget.initialData;
+      _origName = d['name'] as String? ?? '';
+      _origRoom = d['room'] as String? ?? '';
+      _origLocation = d['location'] as String? ?? '';
+      _origDeviceId = d['deviceId'] as String? ?? '';
+      _org = d['organization'] as String?;
+      _locationText = _origLocation;
+      setState(() {
+        _nameController.text = _origName;
+        _roomController.text = _origRoom;
+        _deviceIdController.text = _origDeviceId;
+        _isDirty = false;
+        _loadingLocations = true;
+        _usersStream = _buildUsersStream();
+      });
+      _formKey.currentState?.reset();
+      _loadLocations();
+    }
   }
 
   @override
@@ -207,127 +255,129 @@ class _LockDetailScreenState extends State<LockDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Lock Details')),
-      body: StreamBuilder<DocumentSnapshot>(
-        stream: LockHelper().stream(widget.lockId),
-        builder: (context, snapshot) {
-          final liveData =
-              snapshot.data?.data() as Map<String, dynamic>?;
+    return StreamBuilder<DocumentSnapshot>(
+      stream: LockHelper().stream(widget.lockId),
+      builder: (context, snapshot) {
+        final liveData = snapshot.data?.data() as Map<String, dynamic>?;
 
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      LockStatusCard(data: liveData ?? widget.initialData),
-                      const SizedBox(height: 24),
-                      const LockSectionLabel('Lock Details'),
-                      const SizedBox(height: 12),
-                      _EditForm(
-                        formKey: _formKey,
-                        nameController: _nameController,
-                        roomController: _roomController,
-                        deviceIdController: _deviceIdController,
-                        locations: _locations,
-                        loadingLocations: _loadingLocations,
-                        origLocation: _origLocation,
-                        isNewLocation: _isNewLocation,
-                        onControllerReady: (c) =>
-                            _locationFieldController = c,
-                        onLocationChanged: (text) {
-                          setState(() => _locationText = text);
-                          _updateDirty();
-                        },
-                      ),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                        child: _isDirty
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 16),
-                                child: SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: _saving ? null : _save,
-                                    child: _saving
-                                        ? const SizedBox(
-                                            height: 20,
-                                            width: 20,
-                                            child: CircularProgressIndicator(
-                                                strokeWidth: 2),
-                                          )
-                                        : const Text('Save Changes'),
-                                  ),
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LockStatusCard(
+                      data: liveData ?? widget.initialData,
+                      lockId: widget.lockId,
+                    ),
+                    const SizedBox(height: 24),
+                    const LockSectionLabel('Lock Details'),
+                    const SizedBox(height: 12),
+                    _EditForm(
+                      formKey: _formKey,
+                      nameController: _nameController,
+                      roomController: _roomController,
+                      deviceIdController: _deviceIdController,
+                      locations: _locations,
+                      loadingLocations: _loadingLocations,
+                      origLocation: _origLocation,
+                      isNewLocation: _isNewLocation,
+                      onControllerReady: (c) => _locationFieldController = c,
+                      onLocationChanged: (text) {
+                        setState(() => _locationText = text);
+                        _updateDirty();
+                      },
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOut,
+                      child: _isDirty
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton(
+                                  onPressed: _saving ? null : _save,
+                                  child: _saving
+                                      ? const SizedBox(
+                                          height: 20,
+                                          width: 20,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2),
+                                        )
+                                      : const Text('Save Changes'),
                                 ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      const SizedBox(height: 28),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const LockSectionLabel('Has Access'),
-                          TextButton.icon(
-                            onPressed: _showAddUserSheet,
-                            icon: const Icon(
-                                Icons.person_add_outlined, size: 15),
-                            label: const Text('Add'),
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
-                              minimumSize: Size.zero,
-                              tapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                            ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    const SizedBox(height: 28),
+                    const LockSectionLabel('Admin Controls'),
+                    const SizedBox(height: 12),
+                    _AdminControls(
+                      lockId: widget.lockId,
+                      isLockedDown: (liveData ??
+                              widget.initialData)['isLockedDown'] as bool? ??
+                          false,
+                    ),
+                    const SizedBox(height: 28),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const LockSectionLabel('Has Access'),
+                        TextButton.icon(
+                          onPressed: _showAddUserSheet,
+                          icon: const Icon(Icons.person_add_outlined, size: 15),
+                          label: const Text('Add'),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                sliver: StreamBuilder<List<LockAccessUser>>(
-                  stream: _usersStream,
-                  builder: (context, snap) {
-                    if (snap.connectionState == ConnectionState.waiting) {
-                      return const SliverToBoxAdapter(
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    final users = snap.data ?? [];
-                    if (users.isEmpty) {
-                      return const SliverToBoxAdapter(
-                          child: LockEmptyAccess());
-                    }
-                    return SliverList.separated(
-                      itemCount: users.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: 8),
-                      itemBuilder: (context, index) =>
-                          LockAccessUserTile(
-                        user: users[index],
-                        onRemove: () {},
-                      ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              sliver: StreamBuilder<List<LockAccessUser>>(
+                stream: _usersStream,
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const SliverToBoxAdapter(
+                      child: Center(child: CircularProgressIndicator()),
                     );
-                  },
-                ),
+                  }
+                  final users = snap.data ?? [];
+                  if (users.isEmpty) {
+                    return const SliverToBoxAdapter(child: LockEmptyAccess());
+                  }
+                  return SliverList.separated(
+                    itemCount: users.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) => LockAccessUserTile(
+                      user: users[index],
+                      onRemove: () {},
+                    ),
+                  );
+                },
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-// ── Edit Form ─────────────────────────────────────────────────────────────────
+// ── Edit Form ──────────────────────────────────────────────────────────────────
 
 class _EditForm extends StatelessWidget {
   final GlobalKey<FormState> formKey;
@@ -391,6 +441,193 @@ class _EditForm extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ── Admin Controls ─────────────────────────────────────────────────────────────
+
+class _AdminControls extends StatefulWidget {
+  final String lockId;
+  final bool isLockedDown;
+
+  const _AdminControls({
+    required this.lockId,
+    required this.isLockedDown,
+  });
+
+  @override
+  State<_AdminControls> createState() => _AdminControlsState();
+}
+
+class _AdminControlsState extends State<_AdminControls> {
+  bool _forceUnlocking = false;
+  bool _lockdownLoading = false;
+
+  Future<void> _forceUnlock() async {
+    final adminUid = authServiceInstance.currentUser?.uid;
+    if (adminUid == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Force Unlock'),
+        content: const Text(
+          'This will immediately unlock the door, bypassing all resident credentials. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Force Unlock',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _forceUnlocking = true);
+    try {
+      await LockHelper().forceUnlock(widget.lockId, adminUid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Force unlock command sent.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _forceUnlocking = false);
+    }
+  }
+
+  Future<void> _toggleLockdown() async {
+    final adminUid = authServiceInstance.currentUser?.uid;
+    if (adminUid == null) return;
+
+    final activating = !widget.isLockedDown;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(activating ? 'Activate Lockdown' : 'Lift Lockdown'),
+        content: Text(
+          activating
+              ? 'This will block ALL entry methods (BLE, QR, manual) until lifted. Continue?'
+              : 'This will lift the lockdown and restore normal access. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              activating ? 'Activate' : 'Lift',
+              style: TextStyle(
+                color: activating ? AppColors.error : AppColors.accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _lockdownLoading = true);
+    try {
+      await LockHelper().setLockdown(widget.lockId, adminUid, activating);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              activating ? 'Lockdown activated.' : 'Lockdown lifted.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _lockdownLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _forceUnlocking ? null : _forceUnlock,
+            icon: _forceUnlocking
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.lock_open_rounded, size: 18),
+            label: const Text('Force Unlock'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: AppColors.black,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _lockdownLoading ? null : _toggleLockdown,
+            icon: _lockdownLoading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    widget.isLockedDown
+                        ? Icons.lock_rounded
+                        : Icons.shield_outlined,
+                    size: 18,
+                  ),
+            label: Text(
+              widget.isLockedDown ? 'Lift Lockdown' : 'Activate Lockdown',
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  widget.isLockedDown ? AppColors.elevated : AppColors.error,
+              foregroundColor: AppColors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

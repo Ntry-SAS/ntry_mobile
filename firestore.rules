@@ -63,8 +63,8 @@ service cloud.firestore {
 
     // ── locks/{lockId} ───────────────────────────────────────────────────────
     match /locks/{lockId} {
-      // Single-doc reads: authenticated users whose org matches the lock's org.
-      allow get: if isSignedIn() && userOrg() == resource.data.organization;
+      // Allow unauthenticated guests to read a single lock (for directions flow).
+      allow get: if true;
 
       // List reads (streamByOrg / getByOrg / getByIds): require auth.
       // Org scoping is enforced by application-level queries.
@@ -76,23 +76,33 @@ service cloud.firestore {
 
       // Admin can update any field; resident can update only the unlock-state
       // fields that the app writes during the manual-unlock flow.
+      // Device can only update firmwareVersion.
       allow update: if isAdmin();
       allow update: if isResident()
         && userLockId() == lockId
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['unlocked', 'last_unlocked', 'status']);
+      allow update: if isDevice()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['firmwareVersion']);
 
       // ── pendingCommands subcollection ────────────────────────────────────
-      // Currently the firmware uses RTDB (not this path), but rules are in
-      // place for when NTRY-56 / NTRY-65 migrates back to Firestore.
       match /pendingCommands/{commandId} {
         allow read: if isSignedIn() && (
           isAdmin() || (isResident() && userLockId() == lockId)
         );
 
+        // Authenticated residents/admins can create commands normally.
         allow create: if isSignedIn() && (
           isAdmin() || (isResident() && userLockId() == lockId)
         );
+
+        // Unauthenticated guests can create a command when they supply a passkey.
+        // The firmware validates the passkey before executing.
+        // TODO(NTRY-65): remove this when passkey validation moves to a Cloud Function.
+        allow create: if !isSignedIn()
+          && request.resource.data.keys().hasAll(['passkey', 'lockId', 'type'])
+          && request.resource.data.lockId == lockId
+          && request.resource.data.type == 'guest';
 
         // Device deletes commands after execution.
         allow delete: if isDevice();
@@ -131,8 +141,8 @@ service cloud.firestore {
 
     // ── locations/{locationId} ───────────────────────────────────────────────
     match /locations/{locationId} {
-      // Single-doc: org must match.
-      allow get: if isSignedIn() && userOrg() == resource.data.organization;
+      // Allow unauthenticated guests to read a single location (for directions flow).
+      allow get: if true;
 
       // List (streamByOrg / getByOrg): require auth; org filter is in app code.
       allow list: if isSignedIn();
@@ -163,5 +173,27 @@ service cloud.firestore {
       // Logs are immutable — no deletes, and no user updates.
       allow delete: if false;
     }
+
+    // ── firmware/{doc} ───────────────────────────────────────────────────────
+    match /firmware/{doc} {
+      allow read: if isSignedIn();
+    }
+
+    // ── devices/{deviceId} ───────────────────────────────────────────────────
+    match /devices/{deviceId} {
+      allow read: if isSignedIn();
+
+      // M5Stack can write any device doc; residents can only create/update their own.
+      allow create: if isDevice() || (
+        isResident() && request.resource.data.ownedBy == request.auth.uid
+      );
+      allow update: if isDevice() || (
+        isResident()
+        && resource.data.ownedBy == request.auth.uid
+        && request.resource.data.ownedBy == request.auth.uid
+      );
+      allow delete: if isDevice();
+    }
+
   }
 }
